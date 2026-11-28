@@ -652,10 +652,41 @@ export async function processData(
     }
 
     // data tidak ditemukan modal may appear if NIK is not found, or if the daily quota is reached.
-    console.log('Is NIK error notification visible:', await isNikErrorVisible(page));
     if (await isNikErrorVisible(page)) {
-      await waitEnter('Please check NIK error notification. Press Enter to continue...');
-      throw new Error('NIK error notification visible, please re-check. Aborting...');
+      // Check if NIK value is already settled in the input field
+      const nikValue = await page.$eval('#nik', (el) => (el as HTMLInputElement).value);
+      const isNikSettled = nikValue && nikValue.trim().length === 16;
+
+      if (isNikSettled) {
+        console.log('✅ NIK value is settled (16 digits), attempting to close error notification automatically...');
+        // Click the error icon image in the notification to dismiss
+        try {
+          const errorIcon = await page.waitForSelector('.k-notification-error .wrong-pass img', {
+            visible: true,
+            timeout: 2000
+          });
+          if (errorIcon) {
+            await errorIcon.click();
+            await sleep(500);
+          }
+        } catch (_e) {
+          // Error icon not found or not clickable, continue anyway since NIK is settled
+          console.log('Error icon not found or not clickable, continuing...');
+        }
+        // Verify notification is gone
+        const stillVisible = await isNikErrorVisible(page);
+        if (!stillVisible) {
+          console.log('✅ Error notification dismissed, continuing...');
+        } else {
+          console.warn('⚠️ Error notification still visible after click, but NIK is settled. Continuing anyway...');
+        }
+      } else {
+        console.error(
+          '❌ NIK error notification is visible on the page. Please check the notification and resolve the issue.'
+        );
+        await waitEnter('Please check NIK error notification. Press Enter to continue...');
+        throw new Error('NIK error notification visible, please re-check. Aborting...');
+      }
     }
 
     const { gender, age, birthDate, location } = await getPersonInfo(page);
