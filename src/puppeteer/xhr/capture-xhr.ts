@@ -80,7 +80,13 @@ export function setupXhrCapture(page: Page, opts?: { baseDir?: string }) {
       const request = response.request();
       if (!request || request.resourceType() !== 'xhr') return;
 
-      const respText = await response.text();
+      let respText = '';
+      try {
+        respText = await response.text();
+      } catch (_e) {
+        // Some responses (e.g., empty body, redirects, opaque responses) may not have readable body
+        respText = '';
+      }
       const postData = await getPostDataSafe(request);
 
       const rawRequest = buildRawRequest(request, postData);
