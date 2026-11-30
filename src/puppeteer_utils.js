@@ -1588,8 +1588,6 @@ export async function closeFirstTab(context) {
   }
 }
 
-// re-exported above from src/puppeteer/*
-
 /**
  * Closes tabs (pages) in the browser context while preserving a given set or count of pages.
  *
@@ -1662,6 +1660,51 @@ export async function closeOtherTabs(instance, keepCount = 2) {
     if (pagesNow.length === 0) break;
     try {
       const pageToClose = pagesNow[0];
+      if (typeof pageToClose?.isClosed === 'function' && pageToClose.isClosed()) continue;
+      await pageToClose.close();
+    } catch (error) {
+      const errorMessage = String(error?.message || error || '').toLowerCase();
+      if (
+        errorMessage.includes('no target with given id found') ||
+        errorMessage.includes('target closed') ||
+        errorMessage.includes('session closed')
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Close oldest tabs, keeping the newest `keepCount` tabs open.
+ * This is useful when you want to keep the most recently used/processed tabs
+ * (e.g., to allow pending AJAX requests to complete).
+ *
+ * @param {import('puppeteer').Page|import('puppeteer').Browser} instance - The Puppeteer Page or Browser instance.
+ * @param {number} [keepCount=2] - Number of newest pages to keep.
+ * @returns {Promise<void>}
+ */
+export async function keepNewestTabs(instance, keepCount = 2) {
+  // Accept either a Page or Browser instance
+  let browser = null;
+
+  if (instance && typeof instance.browser === 'function') {
+    browser = instance.browser();
+  } else if (instance && typeof instance.pages === 'function') {
+    browser = instance; // instance is a Browser
+  } else {
+    throw new Error('Instance must be a Puppeteer Page or Browser');
+  }
+
+  const keepNum = Math.max(0, Number(keepCount) || 2);
+  // Close oldest pages until we have at most keepNum pages left
+  // (keeping the NEWEST pages since browser.pages() returns pages in creation order)
+  while ((await browser.pages()).length > keepNum) {
+    const pagesNow = (await browser.pages()).filter((p) => p);
+    if (pagesNow.length === 0) break;
+    try {
+      const pageToClose = pagesNow[0]; // pagesNow[0] is the oldest page
       if (typeof pageToClose?.isClosed === 'function' && pageToClose.isClosed()) continue;
       await pageToClose.close();
     } catch (error) {
