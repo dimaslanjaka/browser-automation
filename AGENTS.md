@@ -41,3 +41,17 @@ The project is structured around Puppeteer wrappers and business-logic "recipes"
 - [XLSX Server Utility](xlsx-web-server.md)
 - [Google Sheets Integration](download-google-sheet.md)
 - [Safelink Package](packages/safelink/readme.md)
+
+## 🤖 Sub-Agent Delegation
+
+When working in this codebase, use the following specialized agents:
+
+| Task | Agent | Purpose |
+|------|-------|---------|
+| **Edit JS/TS source files** | `@file:.opencode/agents/modify-js-ts.agent.md` | Safe modifications with backups, ESLint auto-fix, TypeScript validation, and memory logging |
+| **Edit non-JS/TS files** (markdown, config, docs, etc.) | `@file:.opencode/agents/file-editor.md` | Expert file editor with safe revert capabilities, no Git dependency |
+| **Git commits** | `@file:.opencode/agents/git-commiter.agent.md` | Conventional commits with context grouping, explicit file staging, detailed messages |
+
+**Do not edit source files directly** — delegate to `modify-js-ts` agent with `target_files` or `feature_description`.
+**Do not edit non-JS/TS files directly** — delegate to `file-editor` agent.
+**Do not auto-commit** — only invoke `git-commiter` when explicitly asked to commit.

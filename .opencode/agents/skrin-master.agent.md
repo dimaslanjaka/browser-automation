@@ -25,7 +25,8 @@ For any code modifications to JS/TS source files, **delegate to the `modify-js-t
 - Backup creation before every edit (timestamped `.bak` files)
 - No `git checkout`/`git reset` for reverts — backup-only restoration
 - Memory logging to `.opencode/memory/<sanitized-path>.md` after each change
-- ESLint auto-fix and TypeScript validation
+- Run `eslint --fix` on changed files before TypeScript validation
+- Run `tsc --noEmit` for TypeScript validation
 
 **Do not edit source files directly** — invoke the `modify-js-ts` agent with `target_files` or `feature_description`.
 
@@ -76,3 +77,52 @@ When the user explicitly requests to commit changes, **delegate to the `git-comm
 - `src/puppeteer_utils.js` - Browser utilities
 - `src/puppeteer/fingerprints/` - Fingerprint configurations
 - `src/puppeteer/database/shared.js` - Database operations
+- `.opencode/memory/skrin.md` - Project memory and conventions
+- `chrome-devtools.readme.md` - Chrome DevTools MCP/CLI integration guide
+
+## Chrome DevTools Integration (Reusable Browser)
+
+### MCP Server (`.mcp.json`)
+```json
+{
+  "mcpServers": {
+    "chrome-devtools-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp",
+        "--browserUrl=http://localhost:9222"
+      ]
+    }
+  }
+}
+```
+**Key:** Use `--browserUrl` (camelCase), NOT `--browser-url`.
+
+### CLI Usage
+```bash
+# Start server ONCE (connects to pp launch-browser-agent)
+chrome-devtools start --browserUrl=http://localhost:9222
+
+# Then use commands without flags
+chrome-devtools list_pages
+chrome-devtools navigate_page 1 --url "https://sumatera.sitb.id/sitb2024/skrining"
+chrome-devtools take_snapshot
+chrome-devtools fill 1 "uid_123" "text"
+chrome-devtools click 1 "uid_123"
+chrome-devtools stop
+```
+
+### Complete Workflow
+```bash
+# Terminal 1: Launch browser with debugging port
+pp launch-browser-agent --port=9222 --profile=agent-profile
+
+# Terminal 2: MCP server (reload VS Code) OR CLI
+chrome-devtools start --browserUrl=http://localhost:9222
+
+# Both share: pages, cookies, session, fingerprint, stealth settings
+```
+
+See `chrome-devtools.readme.md` for full details.

@@ -57,7 +57,7 @@
   "python.createEnvironment.contentButton": "show",
   "python.terminal.activateEnvInCurrentTerminal": false,
   "terminal.integrated.fontFamily": "MesloLGM Nerd Font",
-  "terminal.integrated.defaultProfile.windows": "Command Prompt",
+  "terminal.integrated.defaultProfile.windows": "PowerShell 7",
   "terminal.integrated.env.linux": {
     "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/usr/lib/wsl/lib:${workspaceFolder}/bin:${workspaceFolder}/node_modules/.bin:${workspaceFolder}/vendor/bin",
     "NUITKA_CACHE_DIR": "${workspaceFolder}\\tmp\\nuitka-cache",
@@ -211,10 +211,9 @@
   "chat.mcp.serverSampling": {
     "browser-automation/.mcp.json: chrome-devtools-mcp": {
       "allowedModels": [
-        "copilotcli/auto",
-        "copilot/auto",
         "agent-host-copilotcli:gcmp.compatible/gcmp.opencode:::ai-toolkit",
         "gcmp.compatible/gcmp.opencode:::ai-toolkit",
+        "copilot/auto",
         "agent-host-copilotcli:gcmp.opencode/gcmp.opencode:::claude-haiku-5-5-go",
         "gcmp.opencode/gcmp.opencode:::claude-haiku-5-5-go",
         "agent-host-copilotcli:auto",
