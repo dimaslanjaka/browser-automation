@@ -4,6 +4,7 @@ import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import { writefile } from 'sbg-utility';
 import { fileURLToPath } from 'url';
+import { spawn } from 'child_process';
 import { closeOtherTabs } from '../../puppeteer_utils.js';
 import goWithRetry from '../goWithRetry.js';
 import { GLOBAL_PROFILES_DIR, GLOBAL_PUPPETEER_DIR, reserveClusterUserDataDir } from '../profile-manager.js';
@@ -195,10 +196,37 @@ export async function parallelLauncherAgent() {
   console.log(`   Profile: ${profileName}`);
   console.log(`   Headless: ${headless}\n`);
 
+  // Start chrome-devtools CLI daemon to connect to this browser
+  const chromeDevToolsProcess = spawn('chrome-devtools', ['start', `--browserUrl=http://localhost:${customPort}`], {
+    stdio: 'inherit',
+    shell: true
+  });
+
+  chromeDevToolsProcess.on('error', (err) => {
+    console.error('Failed to start chrome-devtools:', err.message);
+  });
+
+  chromeDevToolsProcess.on('exit', (code) => {
+    console.log(`chrome-devtools process exited with code ${code}`);
+  });
+
+  // Function to stop chrome-devtools
+  const stopChromeDevTools = () => {
+    console.log('Stopping chrome-devtools...');
+    const stopProcess = spawn('chrome-devtools', ['stop'], {
+      stdio: 'inherit',
+      shell: true
+    });
+    stopProcess.on('exit', (code) => {
+      console.log(`chrome-devtools stop exited with code ${code}`);
+    });
+  };
+
   await new Promise<void>((resolve) => {
     const release = (reason: string) => () => {
       endpointManager.removeEndpoint(wsEndpoint);
       console.log(`${reason}, released endpoint:`, wsEndpoint);
+      stopChromeDevTools();
       resolve();
     };
 
