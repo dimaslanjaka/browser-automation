@@ -3,20 +3,31 @@ import type { NikParseResult } from 'nik-parser-jurusid';
 import * as nikUtils from 'nik-parser-jurusid/index';
 import path from 'path';
 import type { Browser, Page } from 'puppeteer';
-import { isEmpty, writefile } from 'sbg-utility';
+import { writefile } from 'sbg-utility';
 import type { ExcelRowData, fixDataResult } from '../../../globals.js';
-import { findExactKelurahanFromAddress } from '../../address/index.js';
 import type { LogDatabase } from '../../database/LogDatabase.js';
 import { MysqlLogDatabase } from '../../database/MysqlLogDatabase.js';
 import { SQLiteLogDatabase } from '../../database/SQLiteLogDatabase.js';
-import { isElementExist, isElementVisible, typeAndTrigger, waitForDomStable } from '../../puppeteer_utils.js';
+import { typeAndTrigger, waitForDomStable } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
+import { getNumbersOnly } from '../../utils/browser.js';
 import FileLockHelper from '../../utils/FileLockHelper.js';
-import { extractNumericWithComma, getNumbersOnly, sleep, waitEnter } from '../../utils/index.js';
-import { findInArray, ucwords } from '../../utils/string.js';
+import { sleep, waitEnter } from '../../utils/index.js';
+import removeDuplicateKeys from '../../utils/removeDuplicateKeys.cjs';
 import { fixData } from '../../xlsx-helper.js';
 import { confirmIdentityModal } from './confirmIdentityModal.js';
-import { selectDateWithUI, setDatepickerValue } from './datePicker.js';
+import {
+  FillAlamat,
+  fillBatukKeterangan,
+  fillBeratTinggiBadan,
+  fillDateEntry,
+  fillFallbackLocationIfEmpty,
+  FillNik,
+  fillPekerjaan,
+  fillRequiredFields,
+  fillTempatSkrining,
+  fillTidak
+} from './direct-helper.js';
 import { getNormalizedFormValues } from './getNormalizedFormValues.js';
 import { getPersonInfo } from './getPersonInfo.js';
 import { isIdentityModalVisible } from './isIdentityModalVisible.js';
@@ -27,7 +38,6 @@ import { isSaveConfirmationModalVisible } from './isSaveConfirmationModalVisible
 import { isSessionExpiredAlertVisible } from './isSessionExpiredAlertVisible.js';
 import { isSubmitModalConfirmationVisible } from './isSubmitModalConfirmationVisible.js';
 import { isSuccessNotificationVisible } from './isSuccessNotificationVisible.js';
-import removeDuplicateKeys from '../../utils/removeDuplicateKeys.cjs';
 import isValidName from './isValidName.cjs';
 
 export type ProcessDataResult =
@@ -56,214 +66,6 @@ async function waitForSuccessNotification(page: Page): Promise<boolean> {
     await new Promise((r) => setTimeout(r, 1000));
     process.stdout.write(`\rWaiting for success notification modal to be visible... ${elapsedSeconds}s elapsed`);
   }
-}
-
-/**
- * Resolves a patient's address via geocoding (with parsed-NIK fallback), validates all
- * required components, then types them into the KTP address fields on the form.
- *
- * Mutates `fixedData._address` with the raw geocoder result when available.
- *
- * @param page Puppeteer page instance.
- * @param fixedData The fixed/normalized row data (mutated to store `_address`).
- * @param parsedNik Parsed NIK result used as fallback when geocoding is incomplete.
- * @throws If address components cannot be resolved or required fields remain empty.
- */
-async function resolveAndFillAddress(
-  page: Page,
-  fixedData: Awaited<ReturnType<typeof fixData>>,
-  parsedNik: NikParseResult
-): Promise<void> {
-  if (!fixedData.alamat || fixedData.alamat.length === 0) {
-    throw new Error("❌ Failed to take the patient's address");
-  }
-
-  let provinsi = '',
-    kabupatenOrKota = '',
-    kecamatan = '',
-    kelurahan = '';
-
-  const parsedNikData = parsedNik?.status === 'success' ? parsedNik.data : null;
-  if (!parsedNikData) {
-    throw new Error(
-      `❌ Failed to determine address: parsed NIK data is not available ` +
-        `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-    );
-  }
-
-  console.log(`Resolving exact kelurahan for address: ${fixedData.alamat}`);
-  const resolvedAddress = await findExactKelurahanFromAddress(parsedNikData, fixedData.alamat);
-
-  if (!resolvedAddress) {
-    throw new Error(
-      `❌ Failed to determine address: resolver returned no result ` +
-        `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-    );
-  }
-
-  if (resolvedAddress.geocoded) {
-    fixedData._address = resolvedAddress.geocoded.raw || resolvedAddress.geocoded;
-    console.log('Geocoder result:', resolvedAddress.geocoded);
-  }
-
-  console.log('Exact kelurahan resolver result:', {
-    source: resolvedAddress.source,
-    name: resolvedAddress.name,
-    id: resolvedAddress.id
-  });
-
-  provinsi = resolvedAddress.result?.provinsi || parsedNikData.provinsi || '';
-  kabupatenOrKota = resolvedAddress.result?.kotakab || parsedNikData.kotakab || '';
-  kecamatan = resolvedAddress.result?.kecamatan || (parsedNikData as any).kecamatan || parsedNikData.namaKec || '';
-  kelurahan = resolvedAddress.result?.kelurahan || resolvedAddress.name || '';
-
-  if (isEmpty(kelurahan)) {
-    throw new Error(
-      `❌ Failed to determine kelurahan: resolver returned no kelurahan ` +
-        `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-    );
-  }
-
-  if (typeof kelurahan !== 'string' || isEmpty(kelurahan)) {
-    console.log({ provinsi, kotakab: kabupatenOrKota, kecamatan, kelurahan });
-    throw new Error('kelurahan should be string');
-  }
-
-  if (isEmpty(provinsi) || isEmpty(kabupatenOrKota) || isEmpty(kecamatan) || isEmpty(kelurahan)) {
-    throw new Error(
-      `Missing required address fields: provinsi='${provinsi}', kotakab='${kabupatenOrKota}', ` +
-        `kecamatan='${kecamatan}', kelurahan='${kelurahan}'`
-    );
-  }
-
-  console.log(`Inputting address ${provinsi} -> ${kabupatenOrKota} -> ${kecamatan} -> ${kelurahan}`);
-
-  for (const [containerSelector, value] of [
-    ['#field_item_provinsi_ktp_id input[type="text"]', ucwords(provinsi)],
-    ['#field_item_kabupaten_ktp_id input[type="text"]', ucwords(kabupatenOrKota)],
-    ['#field_item_kecamatan_ktp_id input[type="text"]', ucwords(kecamatan)],
-    ['#field_item_kelurahan_ktp_id input[type="text"]', ucwords(kelurahan)],
-    ['#field_item_alamat_ktp textarea', fixedData.alamat]
-  ] as const) {
-    if (containerSelector.endsWith('textarea')) {
-      await page.waitForSelector(containerSelector, { visible: true });
-      // Clear textarea first to prevent duplicate addresses
-      await page.evaluate((sel) => {
-        const el = document.querySelector(sel);
-        if (el) (el as HTMLTextAreaElement).value = '';
-      }, containerSelector);
-      await page.type(containerSelector, value, { delay: 100 });
-    } else {
-      await typeAndTrigger(page, containerSelector, value);
-    }
-    await sleep(200);
-  }
-
-  const invalidAlert = await isInvalidAlertVisible(page);
-  if (invalidAlert.result) {
-    const findAddressError = findInArray(invalidAlert.contents, /kabupaten/i);
-    if (findAddressError.length > 0) {
-      console.log({ provinsi, kotakab: kabupatenOrKota, kecamatan, kelurahan });
-      throw new Error(`Address validation error: ${findAddressError.join('; ')}`);
-    }
-  }
-}
-
-/**
- * Fills province and city fields with default Surabaya values if they are empty on the form.
- * Called after identity confirmation to guard against blank location data.
- *
- * @param page Puppeteer page instance.
- * @param province Current province value read from the page.
- * @param city Current city value read from the page.
- */
-async function fillFallbackLocationIfEmpty(page: Page, province: string, city: string): Promise<void> {
-  console.log(`Provinsi: ${province}`, province.length === 0 ? '(empty)' : '');
-  if (province.length === 0) {
-    await typeAndTrigger(page, '#field_item_provinsi_ktp_id input[type="text"]', 'Jawa Timur');
-  }
-
-  console.log(`Kabupaten/Kota: ${city}`, city.length === 0 ? '(empty)' : '');
-  if (city.length === 0) {
-    await typeAndTrigger(page, '#field_item_kabupaten_ktp_id input[type="text"]', 'Kota Surabaya');
-  }
-}
-
-/**
- * Fills all "Tidak" (No) fields in the skrining form, including gender-specific,
- * age-specific (balita), diabetes, batuk, and CXR fields.
- *
- * @param page Puppeteer page instance.
- * @param ctx Context derived from the patient record and page state.
- */
-async function fillAllTidakFields(
-  page: Page,
-  ctx: { gender: string; age: number; hasDiabetes: boolean; hasBatuk: boolean }
-): Promise<void> {
-  // Always-Tidak fields - use typeAndTrigger with direct input[type="text"] selectors
-  const alwaysTidakSelectors = [
-    '#field_item_riwayat_kontak_tb_id input[type="text"]',
-    '#field_item_risiko_1_id input[type="text"]',
-    '#field_item_risiko_4_id input[type="text"]',
-    '#field_item_risiko_5_id input[type="text"]',
-    '#field_item_risiko_7_id input[type="text"]',
-    '#field_item_risiko_10_id input[type="text"]',
-    '#field_item_risiko_11_id input[type="text"]',
-    '#field_item_gejala_2_3_id input[type="text"]',
-    '#field_item_gejala_2_4_id input[type="text"]',
-    '#field_item_gejala_2_5_id input[type="text"]',
-    '#field_item_gejala_6_id input[type="text"]'
-  ];
-
-  // Gender-specific: risiko kehamilan only applies to perempuan
-  if (ctx.gender.toLowerCase().trim() === 'perempuan') {
-    alwaysTidakSelectors.push('#field_item_risiko_9_id input[type="text"]');
-  }
-
-  for (const selector of alwaysTidakSelectors) {
-    console.log(`Filling ${selector} with "Tidak"`);
-    await typeAndTrigger(page, selector, 'Tidak', { skip: true });
-  }
-
-  // Diabetes: Ya or Tidak
-  console.log(`Filling diabetes field with "${ctx.hasDiabetes ? 'Ya' : 'Tidak'}"`);
-  await typeAndTrigger(page, '#field_item_risiko_6_id input[type="text"]', ctx.hasDiabetes ? 'Ya' : 'Tidak');
-
-  // Age-specific: gejala balita fields are conditionally rendered
-  if (ctx.age < 18) {
-    console.log('Filling balita-specific fields with "Tidak" since age is under 18');
-    const gejalaBalitaSelectors = [
-      '#field_item_gejala_1_1_id input[type="text"]',
-      '#field_item_gejala_1_3_id input[type="text"]',
-      '#form_item_gejala_1_4_id input[type="text"]',
-      '#field_item_gejala_1_5_id input[type="text"]'
-    ];
-
-    for (const selector of gejalaBalitaSelectors) {
-      if (await isElementExist(page, selector)) {
-        const visible = await isElementVisible(page, selector);
-        console.log(`${selector} is visible: ${visible}`);
-        if (visible) {
-          console.log(`Filling ${selector} with "Tidak"`);
-          await typeAndTrigger(page, selector, 'Tidak');
-          await sleep(200);
-        }
-      }
-    }
-  }
-
-  await page.keyboard.press('Tab');
-
-  // Batuk: Tidak if no cough, otherwise handled by caller via keterangan
-  if (!ctx.hasBatuk) {
-    console.log('Filling batuk field with "Tidak" since no cough is present');
-    await typeAndTrigger(page, '#field_item_gejala_2_1_id input[type="text"]', 'Tidak');
-  }
-
-  // CXR: always Tidak
-  console.log('Filling CXR fields with "Tidak"');
-  await typeAndTrigger(page, '#form_item_cxr_pemeriksaan_id input', 'Tidak');
-  await typeAndTrigger(page, '#form_item_cxr_alasan textarea', 'Tidak tahu');
 }
 
 /**
@@ -420,8 +222,7 @@ export async function processData(
     }
 
     try {
-      await setDatepickerValue(page, tanggalEntry);
-      await selectDateWithUI(page, tanggalEntry, { skipMonthNavigation: true });
+      await fillDateEntry(page, tanggalEntry);
     } catch (error) {
       const description = error instanceof Error ? error.message : String(error);
       console.error('Failed to set or select tanggal entry date:', description);
@@ -436,22 +237,10 @@ export async function processData(
     await page.waitForSelector('#nik', { visible: true });
     await sleep(1000);
 
-    await typeAndTrigger(page, 'input[name="tempat_skrining_id_input"]', 'Puskesmas');
+    await fillTempatSkrining(page);
 
     // Type NIK with retry logic
-    const nikToEnter = getNumbersOnly(NIK);
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      await typeAndTrigger(page, '#nik', nikToEnter);
-      const nikValue = await page.$eval('#nik', (el) => (el as HTMLInputElement).value);
-      if (nikValue && nikValue.trim() !== '') {
-        console.log(`✅ NIK set successfully on attempt ${attempt}: ${nikValue}`);
-        break;
-      }
-      console.log(`⚠️ NIK field empty on attempt ${attempt}, retrying...`);
-      await sleep(500);
-    }
-
-    await waitForDomStable(page, 5000, 60000);
+    await FillNik(page, NIK);
 
     // Check if the ID modal appears
     try {
@@ -491,16 +280,7 @@ export async function processData(
       fixedData: Awaited<ReturnType<typeof fixData>>;
       parsedNik: NikParseResult;
     }) {
-      if (!nama || nama.length === 0) {
-        throw new Error("❌ Failed to take the patient's name");
-      }
-      // Map gender initial to full text for dropdown
-      const genderFull = gender === 'L' ? 'Laki-laki' : gender === 'P' ? 'Perempuan' : gender;
-      await typeAndTrigger(page, '#field_item_nama_peserta input[name="nama_peserta"]', nama);
-      await typeAndTrigger(page, '#field_item_jenis_kelamin_id input[type="text"]', genderFull);
-      await typeAndTrigger(page, '#field_item_tgl_lahir input[type="text"]', tgl_lahir);
-      await typeAndTrigger(page, 'input[name="pekerjaan_id_input"]', fixedData.pekerjaan);
-      await resolveAndFillAddress(page, fixedData, parsedNik);
+      await fillRequiredFields(page, { nama, gender, tgl_lahir, fixedData, parsedNik });
     };
 
     if (isNikNotFound) {
@@ -703,29 +483,18 @@ export async function processData(
 
     fixedData.pekerjaan_original = data.pekerjaan || '<empty>';
     console.log(`Pekerjaan: ${fixedData.pekerjaan}`);
-    await typeAndTrigger(page, 'input[name="pekerjaan_id_input"]', fixedData.pekerjaan);
+    await fillPekerjaan(page, fixedData.pekerjaan);
 
     const bb = fixedData.bb || fixedData.BB || null;
     const tb = fixedData.tb || fixedData.TB || null;
     console.log(`Inputting berat badan (${bb}) dan tinggi badan (${tb}) untuk NIK: ${NIK}`);
 
-    await page.focus('#field_item_berat_badan input[type="text"]');
-    await page.type('#field_item_berat_badan input[type="text"]', extractNumericWithComma(bb), { delay: 100 });
-    await page.focus('#field_item_tinggi_badan input[type="text"]');
-    await page.type('#field_item_tinggi_badan input[type="text"]', extractNumericWithComma(tb), { delay: 100 });
+    await fillBeratTinggiBadan(page, bb, tb);
 
-    await fillAllTidakFields(page, { gender, age, hasDiabetes: !!fixedData.diabetes, hasBatuk: !!fixedData.batuk });
+    await fillTidak(page, { gender, age, hasDiabetes: !!fixedData.diabetes, hasBatuk: !!fixedData.batuk });
 
     // Batuk keterangan: only needed when batuk is present (hasBatuk=false is already handled inside fillAllTidakFields)
-    if (fixedData.batuk) {
-      const keteranganBatuk = fixedData.batuk.replace(/ya,/, 'batuk');
-      if (/\d/m.test(keteranganBatuk)) {
-        await typeAndTrigger(page, '#field_item_keterangan textarea', keteranganBatuk);
-        await waitEnter('Please fix data batuk/demam. Press Enter to continue...');
-      } else {
-        await typeAndTrigger(page, '#field_item_keterangan textarea', '');
-      }
-    }
+    await fillBatukKeterangan(page, fixedData.batuk);
 
     await sleep(2000);
 
@@ -741,8 +510,8 @@ export async function processData(
     // Resolve invalid alert — retry common fixes then wait for manual intervention
     let invalidAlert = await isInvalidAlertVisible(page);
     while (invalidAlert.result) {
-      await typeAndTrigger(page, 'input[name="tempat_skrining_id_input"]', 'Puskesmas');
-      await typeAndTrigger(page, 'input[name="pekerjaan_id_input"]', fixedData.pekerjaan);
+      await fillTempatSkrining(page);
+      await fillPekerjaan(page, fixedData.pekerjaan);
       invalidAlert = await isInvalidAlertVisible(page);
       if (invalidAlert.result) {
         console.dir(fixedData, { depth: null });
@@ -821,86 +590,7 @@ export async function processData(
         if (domicileErrors.length > 0) {
           console.log('🏠 Domicile address validation errors detected, attempting to auto-fill...');
           try {
-            // Fill domicile address fields using the same resolved address data
-            // Use the same address components we resolved for KTP
-            let provinsi = '',
-              kabupatenOrKota = '',
-              kecamatan = '',
-              kelurahan = '';
-
-            const parsedNikData = parsedNik?.status === 'success' ? parsedNik.data : null;
-            if (!parsedNikData) {
-              throw new Error(
-                `❌ Failed to determine address: parsed NIK data is not available ` +
-                  `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-              );
-            }
-
-            console.log(`Resolving exact kelurahan for address: ${fixedData.alamat}`);
-            const resolvedAddress = await findExactKelurahanFromAddress(parsedNikData, fixedData.alamat);
-
-            if (!resolvedAddress) {
-              throw new Error(
-                `❌ Failed to determine address: resolver returned no result ` +
-                  `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-              );
-            }
-
-            if (resolvedAddress.geocoded) {
-              fixedData._address = resolvedAddress.geocoded.raw || resolvedAddress.geocoded;
-              console.log('Geocoder result:', resolvedAddress.geocoded);
-            }
-
-            console.log('Exact kelurahan resolver result:', {
-              source: resolvedAddress.source,
-              name: resolvedAddress.name,
-              id: resolvedAddress.id
-            });
-
-            provinsi = resolvedAddress.result?.provinsi || parsedNikData.provinsi || '';
-            kabupatenOrKota = resolvedAddress.result?.kotakab || parsedNikData.kotakab || '';
-            kecamatan =
-              resolvedAddress.result?.kecamatan || (parsedNikData as any).kecamatan || parsedNikData.namaKec || '';
-            kelurahan = resolvedAddress.result?.kelurahan || resolvedAddress.name || '';
-
-            if (isEmpty(kelurahan)) {
-              throw new Error(
-                `❌ Failed to determine kelurahan: resolver returned no kelurahan ` +
-                  `(nik=${fixedData.nik || '<unknown>'}, alamat=${fixedData.alamat || '<unknown>'})`
-              );
-            }
-
-            if (typeof kelurahan !== 'string' || isEmpty(kelurahan)) {
-              console.log({ provinsi, kotakab: kabupatenOrKota, kecamatan, kelurahan });
-              throw new Error('kelurahan should be string');
-            }
-
-            if (isEmpty(provinsi) || isEmpty(kabupatenOrKota) || isEmpty(kecamatan) || isEmpty(kelurahan)) {
-              throw new Error(
-                `Missing required address fields: provinsi='${provinsi}', kotakab='${kabupatenOrKota}', ` +
-                  `kecamatan='${kecamatan}', kelurahan='${kelurahan}'`
-              );
-            }
-
-            console.log(`Inputting DOMICILE address ${provinsi} -> ${kabupatenOrKota} -> ${kecamatan} -> ${kelurahan}`);
-
-            // Fill domicile address fields
-            for (const [containerSelector, value] of [
-              ['#field_item_provinsi_domisili_id input[type="text"]', ucwords(provinsi)],
-              ['#field_item_kabupaten_domisili_id input[type="text"]', ucwords(kabupatenOrKota)],
-              ['#field_item_kecamatan_domisili_id input[type="text"]', ucwords(kecamatan)],
-              ['#field_item_kelurahan_domisili_id input[type="text"]', ucwords(kelurahan)],
-              ['#field_item_alamat_domisili textarea', fixedData.alamat]
-            ] as const) {
-              if (containerSelector.endsWith('textarea')) {
-                await page.waitForSelector(containerSelector, { visible: true });
-                await page.type(containerSelector, value, { delay: 100 });
-              } else {
-                await typeAndTrigger(page, containerSelector, value);
-              }
-              await sleep(200);
-            }
-
+            await FillAlamat(page, fixedData, parsedNik, { isDomisili: true });
             console.log('✅ Domicile address filled, re-clicking save button...');
 
             // Re-click save button after filling address
