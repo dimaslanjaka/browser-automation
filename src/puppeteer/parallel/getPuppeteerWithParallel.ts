@@ -18,6 +18,7 @@ let registered = false;
  * @returns An object: `{ page, browser, endpoint, endpointManager, release }`.
  */
 export async function getPuppeteerWithParallel(options = {}) {
+  console.log('Acquiring Puppeteer with parallel endpoint management...');
   if (!registered) {
     scheduler.register();
     registered = true;
@@ -25,7 +26,7 @@ export async function getPuppeteerWithParallel(options = {}) {
 
   const endpointManager = new EndpointManager();
   let claimedEndpoint: string | undefined;
-  let browser: import('puppeteer').Browser;
+  let browser: import('puppeteer').Browser | import('puppeteer-core').Browser;
 
   const tried = new Set<string>();
   while (true) {

@@ -4,29 +4,28 @@ import { fs, writefile } from 'sbg-utility';
 import path from 'upath';
 import { loadCsvData } from '../../../data/index.js';
 import { ExcelRowData } from '../../../globals.js';
-import puppeteer from 'puppeteer-extra';
-import { closeOtherTabs, maximizeWindow, pageScreenshot, typeAndTrigger } from '../../puppeteer_utils.js';
 import { createSkrinDatabase } from '../../database/shared.js';
+import { maximizeWindow, pageScreenshot, typeAndTrigger } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
 import { getNumbersOnly, sleep } from '../../utils/browser.js';
 import { imageFileToDataUrl, openImageExternally } from '../../utils/image.js';
 import { decryptJson, encryptJson } from '../../utils/json-crypto.js';
 import md5 from '../../utils/md5.js';
 import { isValidNik } from '../../utils/xlsx/fixData.js';
-import EndpointManager from './EndpointManager.js';
+import getPuppeteerWithParallel from './getPuppeteerWithParallel.js';
 
-const IMAGE_DATABASE_PATH = 'tmp/screenshot/metadata.bin';
-const IMAGE_DATABASE: Record<string, string> = fs.existsSync(IMAGE_DATABASE_PATH)
+export const IMAGE_DATABASE_PATH = 'tmp/screenshot/metadata.bin';
+export const IMAGE_DATABASE: Record<string, string> = fs.existsSync(IMAGE_DATABASE_PATH)
   ? decryptJson(fs.readFileSync(IMAGE_DATABASE_PATH, 'utf-8'), process.env.VITE_JSON_SECRET)
   : {};
 
 // Build the local JPEG path from the NIK so tmp screenshots can be reused.
-function getTmpScreenshotPath(nik: string) {
+export function getTmpScreenshotPath(nik: string) {
   return path.join(process.cwd(), 'tmp', 'screenshot', `${md5(nik)}.jpg`);
 }
 
 // Resolve the published encrypted asset path stored in IMAGE_DATABASE.
-function getPublishedScreenshotPath(nik: string) {
+export function getPublishedScreenshotPath(nik: string) {
   const imagePath = IMAGE_DATABASE[nik];
   if (!imagePath || !imagePath.startsWith('/assets/data/screenshots/')) return undefined;
 
@@ -34,7 +33,7 @@ function getPublishedScreenshotPath(nik: string) {
 }
 
 // Convert a tmp JPEG to an encrypted public .bin asset and update the in-memory index.
-function publishScreenshotFromTmp(data: ExcelRowData, tmpFilePath: string) {
+export function publishScreenshotFromTmp(data: ExcelRowData, tmpFilePath: string) {
   const outDir = path.join(process.cwd(), 'public', 'assets', 'data', 'screenshots');
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 
@@ -59,13 +58,19 @@ let lastLoginTime = 0;
  * @param data The row to process.
  * @param page The active Puppeteer page.
  * @param options Processing options for custom NIKs and opening screenshots.
- * @returns A promise that resolves when the screenshot has been captured and persisted.
+ * @returns A promise that resolves with an object indicating if valid data was found.
  */
-async function findData(
+export async function findData(
   data: ExcelRowData,
   page: import('puppeteer').Page,
-  options?: { normalizedTargets?: string[]; openScreenshots?: boolean; fromDate?: string; toDate?: string }
-) {
+  options?: {
+    normalizedTargets?: string[];
+    openScreenshots?: boolean;
+    fromDate?: string;
+    toDate?: string;
+    screenshoot?: boolean;
+  }
+): Promise<{ result: boolean }> {
   const now = Date.now();
   if (!page || page.isClosed()) {
     throw new Error('Puppeteer page is not available');
@@ -112,45 +117,132 @@ async function findData(
     return tbody && tbody.querySelectorAll('tr').length > 0;
   });
 
-  await maximizeWindow(page);
-  await sleep(1000);
+  // Remove duplicate rows by clicking delete button and confirming modal
+  let duplicatesRemoved = 0;
 
-  await pageScreenshot(page, {
-    path: tmpFilePath,
-    selector: '#grid_ta_skrining',
-    type: 'jpeg',
-    quality: 70
+  while (true) {
+    // Get all rows and their data
+    const rowData = await page.evaluate(() => {
+      const tbody = document.querySelector('#grid_ta_skrining tbody');
+      if (!tbody) return [];
+
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      return rows.map((row, rowIndex) => {
+        const cells = Array.from(row.querySelectorAll('td'));
+        // Skip first column (row number) and last column (action buttons)
+        const dataCells = cells.slice(1, -1);
+        const rowKey = dataCells.map((c) => c.textContent?.trim() || '').join('|');
+        return { rowIndex, rowKey };
+      });
+    });
+
+    console.log(`Grid has ${rowData.length} row(s)`);
+    if (rowData.length > 0) {
+      console.log(
+        'Row keys:',
+        rowData.map((r) => r.rowKey)
+      );
+    }
+
+    // Find duplicates (keep first occurrence)
+    const seen = new Set<string>();
+    const duplicateIndices: number[] = [];
+
+    for (const { rowIndex, rowKey } of rowData) {
+      if (seen.has(rowKey)) {
+        duplicateIndices.push(rowIndex);
+      } else {
+        seen.add(rowKey);
+      }
+    }
+
+    console.log(`Found ${duplicateIndices.length} duplicate row(s) to remove`);
+
+    if (duplicateIndices.length === 0) break;
+
+    // Delete each duplicate row (process from last to first to keep indices valid)
+    for (const rowIndex of duplicateIndices.reverse()) {
+      const deleteSelector = `#grid_ta_skrining tbody tr:nth-child(${rowIndex + 1}) .v-close.k-grid-Delete`;
+      try {
+        console.log(`Attempting to delete row ${rowIndex + 1} with selector: ${deleteSelector}`);
+        await page.waitForSelector(deleteSelector, { visible: true, timeout: 5000 });
+        await page.click(deleteSelector);
+
+        // Wait for confirmation modal
+        await page.waitForSelector('#dialogconfirm_wnd_title', { visible: true, timeout: 5000 });
+        await sleep(300);
+
+        // Click "Ya" to confirm deletion
+        await page.waitForSelector('#dialogconfirm #yesButton', { visible: true, timeout: 5000 });
+        await page.click('#dialogconfirm #yesButton');
+
+        // Wait for modal to close
+        await page.waitForSelector('#dialogconfirm_wnd_title', { hidden: true, timeout: 5000 }).catch(() => {});
+        await sleep(500);
+
+        duplicatesRemoved++;
+        console.log(`Successfully deleted row ${rowIndex + 1}`);
+      } catch (err) {
+        console.warn(`Failed to delete row ${rowIndex + 1}:`, err);
+      }
+    }
+
+    // Wait for grid to refresh after batch of deletions
+    await sleep(1000);
+  }
+
+  if (duplicatesRemoved > 0) {
+    console.log(`Deleted ${duplicatesRemoved} duplicate row(s) from grid`);
+  }
+
+  // Take screenshot after duplicates are removed (if enabled)
+  const { screenshoot = true } = options || {};
+  if (screenshoot) {
+    await maximizeWindow(page);
+    await sleep(1000);
+
+    await pageScreenshot(page, {
+      path: tmpFilePath,
+      selector: '#grid_ta_skrining',
+      type: 'jpeg',
+      quality: 70
+    });
+
+    await sleep(500);
+
+    console.log(`Screenshot saved: ${path.relative(process.cwd(), tmpFilePath)}`);
+
+    const { normalizedTargets = [], openScreenshots = false } = options || {};
+
+    if (openScreenshots) {
+      await openImageExternally(tmpFilePath);
+    }
+
+    if (normalizedTargets.length > 0 && normalizedTargets.includes(getNumbersOnly(data.nik))) {
+      delete IMAGE_DATABASE[data.nik];
+    }
+
+    try {
+      publishScreenshotFromTmp(data, tmpFilePath);
+    } catch {
+      IMAGE_DATABASE[data.nik] = `/tmp/screenshot/${path.basename(tmpFilePath)}`;
+    }
+
+    const tmpPath = path.join(process.cwd(), 'tmp', `${md5(data.nik)}-${process.pid}.json`);
+    writefile(tmpPath, encryptJson(IMAGE_DATABASE, process.env.VITE_JSON_SECRET));
+    fs.renameSync(tmpPath, IMAGE_DATABASE_PATH);
+  }
+
+  // Determine result: true if grid has rows that are not empty and not duplicated
+  const hasValidRows = await page.evaluate(() => {
+    const tbody = document.querySelector('#grid_ta_skrining tbody');
+    if (!tbody) return false;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    return rows.length > 0;
   });
 
-  await sleep(500);
-
-  console.log(`Screenshot saved: ${path.relative(process.cwd(), tmpFilePath)}`);
-
-  const { normalizedTargets = [], openScreenshots = false } = options || {};
-
-  if (openScreenshots) {
-    await openImageExternally(tmpFilePath);
-  }
-
-  if (normalizedTargets.length > 0 && normalizedTargets.includes(getNumbersOnly(data.nik))) {
-    delete IMAGE_DATABASE[data.nik];
-  }
-
-  try {
-    publishScreenshotFromTmp(data, tmpFilePath);
-  } catch {
-    IMAGE_DATABASE[data.nik] = `/tmp/screenshot/${path.basename(tmpFilePath)}`;
-  }
-
-  const tmpPath = path.join(process.cwd(), 'tmp', `${md5(data.nik)}-${process.pid}.json`);
-  writefile(tmpPath, encryptJson(IMAGE_DATABASE, process.env.VITE_JSON_SECRET));
-  fs.renameSync(tmpPath, IMAGE_DATABASE_PATH);
+  return { result: hasValidRows };
 }
-
-const endpointManager = new EndpointManager();
-
-let claimedEndpoint: string | undefined;
-let browser: import('puppeteer').Browser;
 
 /**
  * Processes screening data, reusing existing screenshots when possible and fetching new ones when needed.
@@ -175,7 +267,6 @@ export async function parallelSkrinCheck(options?: {
   const { specificNiks, force, openScreenshots, limit, fromDate, toDate } = opts;
 
   const normalizedTargets: string[] = specificNiks.map(getNumbersOnly);
-  const tried = new Set<string>();
 
   if (normalizedTargets.length > 0) {
     console.log('Specific NIK mode:', normalizedTargets.join(', '));
@@ -185,44 +276,7 @@ export async function parallelSkrinCheck(options?: {
     console.log('Force mode enabled: all data will be processed.');
   }
 
-  while (true) {
-    const endpoint = await endpointManager.getAvailableEndpoint();
-    if (!endpoint) process.exit(1);
-
-    if (tried.has(endpoint)) process.exit(1);
-
-    const claimed = endpointManager.tryClaimEndpoint(endpoint, process.pid);
-    if (!claimed) {
-      tried.add(endpoint);
-      continue;
-    }
-
-    try {
-      browser = await puppeteer.connect({
-        browserWSEndpoint: endpoint,
-        protocolTimeout: 180_000
-      });
-
-      claimedEndpoint = endpoint;
-      break;
-    } catch {
-      endpointManager.releaseEndpointClaim(endpoint, process.pid);
-      tried.add(endpoint);
-    }
-  }
-
-  browser.once('disconnected', async () => {
-    if (claimedEndpoint) {
-      endpointManager.releaseEndpointClaim(claimedEndpoint, process.pid);
-    }
-    await closeOtherTabs(browser, 2);
-    process.exit(0);
-  });
-
-  await closeOtherTabs(browser, 2);
-
-  const page = await browser.newPage();
-  await page.bringToFront();
+  const { page, release } = await getPuppeteerWithParallel();
 
   const database = createSkrinDatabase();
 
@@ -312,17 +366,11 @@ export async function parallelSkrinCheck(options?: {
       fromDate,
       toDate
     });
+
+    // break the loop for development testing
+    // break;
   }
 
-  if (claimedEndpoint) {
-    endpointManager.releaseEndpointClaim(claimedEndpoint, process.pid);
-  }
-
+  release();
   process.exit(0);
-}
-
-// stable public API layer
-export const parallelSkrinCheckEndpointManager = endpointManager;
-export function getParallelSkrinCheckClaimedEndpoint() {
-  return claimedEndpoint;
 }

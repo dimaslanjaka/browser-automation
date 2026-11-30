@@ -1,6 +1,7 @@
 import Bluebird from 'bluebird';
+import path from 'node:path';
 import puppeteer from 'puppeteer-extra';
-import { array_shuffle } from 'sbg-utility';
+import { array_shuffle, writefile } from 'sbg-utility';
 import { loadCsvData } from '../../../data/index.js';
 import { ExcelRowData } from '../../../globals.js';
 import { createSkrinDatabase } from '../../database/shared.js';
@@ -147,8 +148,24 @@ export async function parallelSkrin(opts: {
 
     try {
       const result = await processData(newPage, data, database, options);
+      if (result.status !== 'success') {
+        try {
+          const html = await newPage.content();
+          const filePath = path.join('tmp', 'html_errors', `error-${data.nik}-${Date.now()}.html`);
+          writefile(filePath, html);
+        } catch (_err) {
+          // ignore html capture errors
+        }
+      }
       return result;
     } catch (err) {
+      try {
+        const html = await newPage.content();
+        const filePath = path.join('tmp', 'html_errors', `error-${data.nik}-${Date.now()}.html`);
+        writefile(filePath, html);
+      } catch (_err) {
+        // ignore html capture errors
+      }
       return {
         status: 'error' as const,
         reason: 'process_data_exception',

@@ -1,9 +1,5 @@
 import minimist from 'minimist';
-import {
-  parallelSkrinCheckEndpointManager,
-  getParallelSkrinCheckClaimedEndpoint,
-  parallelSkrinCheck
-} from './skrin-check-data.js';
+import { parallelSkrinCheck } from './skrin-check-data.js';
 
 // CLI parsing
 const argv = minimist(process.argv.slice(2), {
@@ -77,6 +73,5 @@ parallelSkrinCheck({ specificNiks, force, openScreenshots, limit, fromDate, toDa
   .finally(() => {
     // Do not close the browser here to allow inspection of the final state.
     // If you want to close it, you can uncomment the following lines:
-    parallelSkrinCheckEndpointManager.releaseEndpointClaim(getParallelSkrinCheckClaimedEndpoint(), process.pid);
     process.exit(0);
   });
