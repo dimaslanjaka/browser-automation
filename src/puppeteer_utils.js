@@ -708,6 +708,34 @@ export async function closePuppeteer() {
  * // Skip if field not available
  * await typeAndTrigger(page, '#optional_field', 'value', { skip: true });
  */
+/**
+ * Clears an input field by focusing, setting its value to empty, dispatching input and change events,
+ * and selecting and deleting its contents via keyboard.
+ *
+ * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {string} selector - The CSS selector for the input field.
+ * @returns {Promise<void>} - A promise that resolves after clearing the input field.
+ *
+ * @example
+ * await clearInput(page, '#my-input');
+ */
+export async function clearInput(page, selector) {
+  await page.focus(selector);
+  await page.evaluate((s) => {
+    const input = document.querySelector(s);
+    if (input) {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, selector);
+  await page.focus(selector);
+  await page.keyboard.down('Control');
+  await page.keyboard.press('a');
+  await page.keyboard.up('Control');
+  await page.keyboard.press('Delete');
+}
+
 export async function typeAndTrigger(page, selector, value, options = { skip: false }) {
   if (options.skip) {
     const exists = await isElementExist(page, selector);
@@ -722,16 +750,8 @@ export async function typeAndTrigger(page, selector, value, options = { skip: fa
     }
   }
 
-  await page.focus(selector);
-
-  // Clear the input field
-  await page.evaluate((sel) => {
-    const input = document.querySelector(sel);
-    if (input) {
-      input.value = '';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  }, selector);
+  // Clear the input field initially
+  await clearInput(page, selector);
 
   // Type the new value
   await page.type(selector, value, { delay: 100 });
@@ -747,15 +767,17 @@ export async function typeAndTrigger(page, selector, value, options = { skip: fa
   await page.keyboard.press('Tab');
   await sleep(300);
 
-  // Validate that the value was set correctly - with retry for slow fields
+  // Validate that the value was set correctly (case-insensitively) - with retry for slow fields
   let currentValue = await page.$eval(selector, (el) => el.value);
-  if (currentValue !== value) {
+  if (currentValue.toLowerCase() !== value.toLowerCase()) {
     console.warn(
       `[typeAndTrigger] Value mismatch for selector "${selector}". Expected: "${value}", but got: "${currentValue}". Retrying...`
     );
     await sleep(500); // Increased delay for slow fields
-    // Retry typing the value if it wasn't set correctly
     await page.waitForSelector(selector, { visible: true });
+
+    // Clear before retry to prevent text accumulation
+    await clearInput(page, selector);
     await page.type(selector, value, { delay: 100 });
 
     // Trigger events again
@@ -768,14 +790,21 @@ export async function typeAndTrigger(page, selector, value, options = { skip: fa
     }, selector);
     await sleep(500); // Increased delay for slow fields
 
-    // Validate again - simple retry without ArrowDown/Enter (that's for Kendo dropdowns)
     currentValue = await page.$eval(selector, (el) => el.value);
-    if (currentValue !== value) {
+    if (currentValue.toLowerCase() !== value.toLowerCase()) {
       // Final attempt
+      await clearInput(page, selector);
       await page.type(selector, value, { delay: 100 });
+      await page.evaluate((sel) => {
+        const input = document.querySelector(sel);
+        if (input) {
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }, selector);
       await sleep(500);
       currentValue = await page.$eval(selector, (el) => el.value);
-      if (currentValue !== value) {
+      if (currentValue.toLowerCase() !== value.toLowerCase()) {
         throw new Error(
           `[typeAndTrigger] Failed to set value for selector "${selector}". Expected: "${value}", but got: "${currentValue}"`
         );
