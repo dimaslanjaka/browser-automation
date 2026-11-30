@@ -129,12 +129,32 @@ export async function parallelSkrin(opts: {
     skipCurrentYearValidation: cliSkipYear ?? false
   };
 
+  // Get browser reference for tab management
+  const browser = page.browser();
+
+  // Track previous page to keep it open for pending AJAX
+  let previousPage = null;
+
   async function processOne(data: ExcelRowData): Promise<ProcessDataResult> {
-    return processData(page, data, database, options).catch((err) => ({
-      status: 'error' as const,
-      reason: 'process_data_exception',
-      description: err instanceof Error ? err.message : String(err)
-    }));
+    // Create new page for each item
+    const newPage = await browser.newPage();
+
+    // Protect both the new page AND the previous page (keep last tab open for some minutes)
+    await closeOtherTabs(browser, [newPage, previousPage].filter(Boolean));
+
+    // Update previousPage for next iteration
+    previousPage = newPage;
+
+    try {
+      const result = await processData(newPage, data, database, options);
+      return result;
+    } catch (err) {
+      return {
+        status: 'error' as const,
+        reason: 'process_data_exception',
+        description: err instanceof Error ? err.message : String(err)
+      };
+    }
   }
 
   if (opts.loop) {
