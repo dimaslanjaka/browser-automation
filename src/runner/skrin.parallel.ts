@@ -128,12 +128,19 @@ async function shutdownAndExit(code: number) {
 
 async function processRowWithRetry(row: ExcelRowData, browser: Browser, workerIndex: number) {
   for (let attempt = 1; attempt <= retryAttempts; attempt++) {
-    // keep last 2 tabs open for retry, close others
-    closeOtherTabs(browser, 2);
+    // Create new page first, then close other tabs while protecting this new page
     const page = await browser.newPage();
+
+    // Keep the current page (being used for processing) + 1 other tab, close the rest
+    // This ensures the processing tab won't be closed during retries
+    await closeOtherTabs(browser, [page]);
 
     try {
       await processData(page, row, database, processDataOptions);
+
+      // Success: keep the page open for a bit to let any pending AJAX complete
+      // Don't close it immediately - let the next iteration's closeOtherTabs handle it
+      // or let it be closed when browser closes
       return;
     } catch (error) {
       const isLastAttempt = attempt === retryAttempts;
@@ -143,6 +150,12 @@ async function processRowWithRetry(row: ExcelRowData, browser: Browser, workerIn
       );
 
       if (isLastAttempt) {
+        // On final failure, close the page since we're done with this row
+        try {
+          await page.close();
+        } catch {
+          // ignore
+        }
         return;
       }
 
