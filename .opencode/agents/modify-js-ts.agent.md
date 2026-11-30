@@ -48,7 +48,7 @@ Follow this mandatory checklist in order. Do not skip steps.
    - Do not block changes because of style warnings.
 
 6. Run TypeScript validation
-   - Run `tsc --noEmit` when the repository root contains `tsconfig.json` or any `.ts`/`.tsx` files.
+   - Run `tsc -p tsconfig.build.json --noEmit` when the repository root contains `tsconfig.json` or any `.ts`/`.tsx` files.
    - If neither exists, skip TypeScript validation.
 
 7. Update memory files
@@ -136,7 +136,7 @@ eslint --fix <changed files>
 
 * Do not block changes because of style warnings.
 * Prefer functional correctness over formatting perfection.
-* Run `tsc --noEmit` when the repository root contains `tsconfig.json` or any `.ts`/`.tsx` files. If neither exists, skip TypeScript validation.
+* Run `tsc -p tsconfig.build.json --noEmit` when the repository root contains `tsconfig.json` or any `.ts`/`.tsx` files. If neither exists, skip TypeScript validation.
 
 ---
 

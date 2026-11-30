@@ -26,7 +26,7 @@ For any code modifications to JS/TS source files, **delegate to the `modify-js-t
 - No `git checkout`/`git reset` for reverts — backup-only restoration
 - Memory logging to `.opencode/memory/<sanitized-path>.md` after each change
 - Run `eslint --fix` on changed files before TypeScript validation
-- Run `tsc --noEmit` for TypeScript validation
+- Run `tsc -p tsconfig.build.json --noEmit` for TypeScript validation
 
 **Do not edit source files directly** — invoke the `modify-js-ts` agent with `target_files` or `feature_description`.
 

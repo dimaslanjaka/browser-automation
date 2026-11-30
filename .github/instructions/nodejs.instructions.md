@@ -19,7 +19,7 @@ Coding standards, domain knowledge, and preferences that AI should follow.
 To verify TypeScript syntax for a single file:
 
 ```bash
-tsc --noEmit -p tsconfig.json
+tsc --noEmit -p tsconfig.build.json
 ts-node --transpile-only src/path/to/file.ts
 ```
 
