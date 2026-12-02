@@ -2,7 +2,7 @@
  * Checks if a visible error notification with the class `.k-notification-error`
  * is present on the page. Specifically used to detect the NIK error message.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer Page instance.
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page or PageContext instance.
  * @returns {Promise<boolean>} - Resolves to `true` if a visible error notification is found, otherwise `false`.
  */
 export async function isNikErrorVisible(page) {
@@ -28,4 +28,33 @@ export async function isNikErrorVisible(page) {
     }
     return false;
   });
+}
+
+export async function cleanNikErrorNotification(page) {
+  let found = false;
+  // Click the close button of the error notification if it exists (retry 3 times)
+  for (let i = 0; i < 3; i++) {
+    if (await isNikErrorVisible(page)) {
+      found = true;
+      console.log('NIK error notification found, attempting to close it...');
+      try {
+        await page.evaluate(() => {
+          const closeButton = document.querySelector('.k-notification-error .wrong-pass img');
+          if (closeButton) {
+            closeButton.click();
+          }
+        });
+      } catch {
+        //
+      }
+      await page.waitForTimeout(500); // Wait for the notification to close
+    } else {
+      if (found) {
+        console.log('NIK error notification has been closed.');
+      } else {
+        console.log('No NIK error notification found.');
+      }
+      break; // No error notification found, exit the loop
+    }
+  }
 }

@@ -11,6 +11,7 @@ import { processData } from '../../runner/skrin/direct-process-data.js';
 import { noop } from '../../utils/browser.js';
 import goWithRetry from '../goWithRetry.js';
 import EndpointManager from './EndpointManager.js';
+import { PageContext } from '../context/PageContext.js';
 
 /**
  * Connects to an available browser endpoint, registers cleanup handlers,
@@ -147,7 +148,7 @@ export async function parallelSkrin(opts: {
     previousPage = newPage;
 
     try {
-      const result = await processData(newPage, data, database, options);
+      const result = await processData(PageContext.fromPage(newPage), data, database, options);
       if (result.status !== 'success') {
         try {
           const html = await newPage.content();

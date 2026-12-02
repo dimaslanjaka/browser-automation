@@ -1,9 +1,11 @@
 import fs from 'fs-extra';
 import path from 'path';
 import type { HTTPRequest, HTTPResponse, Page } from 'puppeteer';
+import { PageContext } from '../context/PageContext.js';
 
-export function setupXhrCapture(page: Page, opts?: { baseDir?: string }) {
+export function setupXhrCapture(page: Page | PageContext, opts?: { baseDir?: string }) {
   const baseDir = opts?.baseDir || path.join(process.cwd(), 'tmp/puppeteer/xhr');
+  const actualPage = (page instanceof PageContext ? (page.page ?? page.raw) : page) as Page;
 
   async function getPostDataSafe(request: HTTPRequest): Promise<string | undefined> {
     const _req: any = request as any;
@@ -153,19 +155,19 @@ export function setupXhrCapture(page: Page, opts?: { baseDir?: string }) {
 
   (async () => {
     try {
-      await page.setRequestInterception(true);
+      await actualPage.setRequestInterception(true);
     } catch (_e) {
       // ignore
     }
-    page.on('request', requestHandler);
-    page.on('response', responseHandler);
+    actualPage.on('request', requestHandler);
+    actualPage.on('response', responseHandler);
   })();
 
   return async function stopCapture() {
-    page.off('request', requestHandler);
-    page.off('response', responseHandler);
+    actualPage.off('request', requestHandler);
+    actualPage.off('response', responseHandler);
     try {
-      await page.setRequestInterception(false);
+      await actualPage.setRequestInterception(false);
     } catch (_e) {
       // ignore
     }

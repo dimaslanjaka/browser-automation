@@ -2,7 +2,7 @@ import { getAge, parseDate } from '../../utils/date.js';
 
 /**
  * Get patient data information from the page form elements.
- * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page instance or PageContext wrapper.
  * @returns {Promise<{gender: string, age: number, birthDate: string, location: {province: string, city: string}, occupation: string, bodyWeight: string, bodyHeight: string}>} Patient information object.
  */
 export async function getPersonInfo(page) {

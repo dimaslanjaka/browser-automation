@@ -3,7 +3,7 @@ import { getFormValues } from '../../puppeteer_utils.js';
 /**
  * Gets normalized form values from page/frame context.
  *
- * @param {import('puppeteer').Page|import('puppeteer').Frame} context
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} context
  * @param {string} [containerSelector='#main-container']
  * @returns {Promise<Array<{selector: string, value: string, disabled: boolean, label: string}>>}
  */

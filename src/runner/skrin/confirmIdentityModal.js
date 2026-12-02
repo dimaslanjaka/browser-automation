@@ -4,7 +4,7 @@
  *
  * @async
  * @function
- * @param {import('puppeteer').Page|import('puppeteer').Frame} page - The Puppeteer Page instance representing the browser tab.
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page or PageContext instance.
  * @returns {Promise<void>} Resolves when the click is attempted or logs an appropriate error.
  */
 export async function confirmIdentityModal(page) {

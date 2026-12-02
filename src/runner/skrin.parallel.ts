@@ -8,6 +8,7 @@ import { getNumbersOnly } from '../utils/browser.js';
 import { createSkrinDatabase } from '../database/shared.js';
 import { processData } from './skrin/direct-process-data.js';
 import { closeOtherTabs } from '../puppeteer_utils.js';
+import { PageContext } from '../puppeteer/context/PageContext.js';
 import { array_shuffle } from 'sbg-utility';
 
 const database = createSkrinDatabase();
@@ -136,7 +137,7 @@ async function processRowWithRetry(row: ExcelRowData, browser: Browser, workerIn
     await closeOtherTabs(browser, [page]);
 
     try {
-      await processData(page, row, database, processDataOptions);
+      await processData(PageContext.fromPage(page), row, database, processDataOptions);
 
       // Success: keep the page open for a bit to let any pending AJAX complete
       // Don't close it immediately - let the next iteration's closeOtherTabs handle it

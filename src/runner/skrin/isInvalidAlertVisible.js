@@ -1,6 +1,6 @@
 /**
  * Checks if an invalid alert is visible on the page.
- * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer page or PageContext instance.
  * @returns {Promise<{ result: boolean, contents: string[] }>} - Whether any alert is visible and the visible alert texts.
  */
 export async function isInvalidAlertVisible(page) {

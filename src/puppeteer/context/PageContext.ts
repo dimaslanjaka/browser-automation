@@ -157,7 +157,7 @@ export class PageContext {
     return this.context.$eval(selector, (el) => el.textContent ?? '');
   }
 
-  keyboard() {
+  get keyboard() {
     if ('keyboard' in this.context) {
       return this.context.keyboard;
     }
@@ -174,7 +174,7 @@ export class PageContext {
   }
 
   async press(key: KeyInput) {
-    const keyboard = this.keyboard();
+    const keyboard = this.keyboard;
 
     if (!keyboard) {
       throw new Error('Keyboard not available');
@@ -190,4 +190,89 @@ export class PageContext {
 
     return this.rootPage?.browser();
   }
+
+  async waitForNavigation(options?: any) {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.waitForNavigation === 'function') {
+      return page.waitForNavigation(options);
+    }
+
+    throw new Error('waitForNavigation is not available on this context');
+  }
+
+  async goto(url: string, options?: any) {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.goto === 'function') {
+      return page.goto(url, options);
+    }
+
+    throw new Error('goto is not available on this context');
+  }
+
+  isClosed() {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.isClosed === 'function') {
+      return page.isClosed();
+    }
+
+    throw new Error('isClosed is not available on this context');
+  }
+
+  async bringToFront() {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.bringToFront === 'function') {
+      return page.bringToFront();
+    }
+
+    throw new Error('bringToFront is not available on this context');
+  }
+
+  target() {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.target === 'function') {
+      return page.target();
+    }
+
+    throw new Error('target is not available on this context');
+  }
+
+  async close(options?: any) {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.close === 'function') {
+      return page.close(options);
+    }
+
+    throw new Error('close is not available on this context');
+  }
+
+  async setViewport(viewport: any) {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.setViewport === 'function') {
+      return page.setViewport(viewport);
+    }
+
+    throw new Error('setViewport is not available on this context');
+  }
+
+  async screenshot(options?: any) {
+    const page = this.rootPage ?? (this.context as any);
+
+    if (typeof page?.screenshot === 'function') {
+      return page.screenshot(options);
+    }
+
+    throw new Error('screenshot is not available on this context');
+  }
 }
+
+/**
+ * Custom type that represents either a Puppeteer Page or a PageContext instance. This type is useful for functions that can accept either a raw Puppeteer Page or a wrapped PageContext, allowing for more flexible and reusable code.
+ */
+export type PuppeteerPageType = Page | PageContext;

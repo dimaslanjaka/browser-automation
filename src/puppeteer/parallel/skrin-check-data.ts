@@ -62,7 +62,7 @@ let lastLoginTime = 0;
  */
 export async function findData(
   data: ExcelRowData,
-  page: import('puppeteer').Page,
+  page: import('../context/PageContext.js').PageContext,
   options?: {
     normalizedTargets?: string[];
     openScreenshots?: boolean;

@@ -1,6 +1,6 @@
 /**
  * Checks if the error modal is visible on the page.
- * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer page or PageContext instance.
  * @returns {Promise<boolean>} - Resolves to true if the error modal is visible, otherwise false.
  */
 export async function isNIKNotFoundModalVisible(page) {

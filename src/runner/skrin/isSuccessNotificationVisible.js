@@ -2,7 +2,7 @@
  * Checks if a visible success notification with the class `.k-notification-success`
  * is present on the page.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer Page instance.
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page or PageContext instance.
  * @returns {Promise<boolean>} - Resolves to `true` if a visible success notification is found, otherwise `false`.
  */
 export async function isSuccessNotificationVisible(page) {

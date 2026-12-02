@@ -2,12 +2,12 @@ import moment from 'moment';
 import type { NikParseResult } from 'nik-parser-jurusid';
 import * as nikUtils from 'nik-parser-jurusid/index';
 import path from 'path';
-import type { Browser, Page } from 'puppeteer';
 import { writefile } from 'sbg-utility';
 import type { ExcelRowData, fixDataResult } from '../../../globals.js';
 import type { LogDatabase } from '../../database/LogDatabase.js';
 import { MysqlLogDatabase } from '../../database/MysqlLogDatabase.js';
 import { SQLiteLogDatabase } from '../../database/SQLiteLogDatabase.js';
+import { PageContext, type PuppeteerPageType } from '../../puppeteer/context/PageContext.js';
 import { typeAndTrigger, waitForDomStable } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
 import { getNumbersOnly } from '../../utils/browser.js';
@@ -50,7 +50,7 @@ type NormalizedFormValue = Awaited<ReturnType<typeof getNormalizedFormValues>>[n
  * Waits up to 5 minutes for the success notification to appear.
  * Returns true if visible within the timeout, false otherwise.
  */
-async function waitForSuccessNotification(page: Page): Promise<boolean> {
+async function waitForSuccessNotification(page: PuppeteerPageType): Promise<boolean> {
   const waitStart = Date.now();
   while (true) {
     if (await isSuccessNotificationVisible(page)) {
@@ -75,7 +75,7 @@ async function waitForSuccessNotification(page: Page): Promise<boolean> {
  * correcting job/location fields, and submitting the form.
  *
  * @async
- * @param page Puppeteer `Page` or `Browser`. If a `Browser` is provided, the first available page is used or a new page is created.
+ * @param page Puppeteer `PageContext`. The page context used for automation.
  * @param data Single row of Excel data to submit.
  * @param database Database instance used for reading and writing logs.
  * @param options Optional settings that modify validation behavior — `skipValidateDb` (default false), `skipCurrentMonthValidation`, `skipCurrentYearValidation`.
@@ -83,7 +83,7 @@ async function waitForSuccessNotification(page: Page): Promise<boolean> {
  * @throws If required fields are missing or an unexpected state is encountered.
  */
 export async function processData(
-  page: Page | Browser | null | undefined,
+  page: PageContext | null | undefined,
   data: ExcelRowData,
   database: LogDatabase | MysqlLogDatabase | SQLiteLogDatabase,
   options: { skipValidateDb?: boolean; skipCurrentMonthValidation?: boolean; skipCurrentYearValidation?: boolean } = {
@@ -93,17 +93,23 @@ export async function processData(
   if (!page) {
     throw new Error('Puppeteer page instance is required');
   }
-  if ('pages' in page) {
-    const pages = await page.pages();
-    page = pages[0] || (await page.newPage());
+  let p: any = page;
+  if (p instanceof PageContext) {
+    p = p.page ?? p.raw;
   }
-  page.setDefaultTimeout(0);
-  page.setDefaultNavigationTimeout(0);
+  if (p && 'pages' in p) {
+    const pages = await p.pages();
+    p = pages[0] || (await p.newPage());
+  }
+  const pageCtx = p instanceof PageContext ? p : PageContext.fromPage(p);
+  page = pageCtx;
+  p.setDefaultTimeout(0);
+  p.setDefaultNavigationTimeout(0);
 
   // Note: keep login early to ensure session available for locking checks/UI interactions.
-  await autoLoginAndEnterSkriningPage(page);
-  await waitForDomStable(page, 3000, 60000);
-  await page.waitForSelector('#nik', { visible: true });
+  await autoLoginAndEnterSkriningPage(pageCtx);
+  await waitForDomStable(pageCtx, 3000, 60000);
+  await pageCtx.waitForSelector('#nik', { visible: true });
 
   if (!data) {
     throw new Error('No more data to process.');

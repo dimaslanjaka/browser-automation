@@ -33,7 +33,7 @@ export { triggerInputChange } from './puppeteer/triggerInputChange.js';
  * Kendo UI comboboxes have a visible .k-input wrapper and a hidden actual input.
  * The hidden input stores internal IDs, so we validate against the visible .k-input.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer page instance.
  * @param {string} containerSelector - The CSS selector for the Kendo UI combobox container (e.g., '#field_item_risiko_5_id')
  * @param {string} value - The value to type/select.
  * @param {boolean} [debug=false] - Enable debug logging for each step.
@@ -1385,7 +1385,7 @@ export async function validateAndRetryIframeInput(page, iframeSelector, elementS
 /**
  * Wait until DOM becomes stable (no changes for `quietTime` ms).
  *
- * @param {import('puppeteer').Page} page
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page
  * @param {number} quietTime - Time window where no mutations must occur (ms).
  * @param {number} timeout - Maximum total wait time (ms).
  */
@@ -1438,7 +1438,7 @@ export async function waitForDomStable(page, quietTime = 500, timeout = 5000) {
  * Wait until DOM becomes stable indefinitely (no timeout, no quietTime).
  * Resolves only when there are no more mutations for a full cycle.
  *
- * @param {import('puppeteer').Page} page
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page
  */
 export async function waitForDomStableIndefinite(page) {
   await page.evaluate(
@@ -1754,7 +1754,7 @@ export async function keepNewestTabs(instance, keepCount = 2) {
  * Take a screenshot of the provided Puppeteer `page` or a specific element and save it to disk when
  * `options.path` is provided. Any directory portion of the path will be created automatically.
  *
- * @param {import('puppeteer').Page} page - Puppeteer Page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer Page instance or PageContext wrapper.
  * @param {Object} [options] - Screenshot options.
  * @param {string} [options.path] - Filesystem path to write the screenshot. If omitted,
  *   Puppeteer's screenshot will still be created but this function resolves without
@@ -1847,7 +1847,7 @@ export async function pageScreenshot(page, options = {}) {
 
 /**
  * Maximizes the browser window.
- * @param {import('puppeteer').Page} page - Puppeteer Page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer Page instance or PageContext wrapper.
  */
 export async function maximizeWindow(page) {
   const browser = page.browser();

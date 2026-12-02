@@ -2,6 +2,7 @@ import { bindProcessExit, scheduler } from 'sbg-utility';
 import { closeOtherTabs, getPuppeteer } from '../../puppeteer_utils.js';
 import { noop } from '../../utils/browser.js';
 import EndpointManager from './EndpointManager.js';
+import { PageContext } from '../index-exports.js';
 
 let registered = false;
 
@@ -96,7 +97,7 @@ export async function getPuppeteerWithParallel(options = {}) {
     return closeBrowser ? browser.close() : Promise.resolve();
   };
 
-  return { page, browser, endpoint: claimedEndpoint, endpointManager, release };
+  return { page: PageContext.fromPage(page), browser, endpoint: claimedEndpoint, endpointManager, release };
 }
 
 export default getPuppeteerWithParallel;

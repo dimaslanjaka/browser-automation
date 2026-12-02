@@ -6,8 +6,8 @@ import { sleep } from './utils/index.js';
 /**
  * Logs into the skrining web application using provided credentials.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer page instance to perform login on
- * @returns {Promise<void>} A promise that resolves when login is successful
+ * @param {import('puppeteer').Page | import('./puppeteer/context/PageContext.js').PageContext} page - The Puppeteer page or PageContext instance to perform login on
+ * @returns {Promise<{result: boolean, reason: string}>} A promise that resolves with login result
  * @throws {Error} If login fails or required environment variables are missing
  */
 export async function skrinLogin(page) {
@@ -61,7 +61,7 @@ export async function skrinLogin(page) {
  * This function first goes to the main skrining page, waits for and clicks the "Add" button,
  * then optionally navigates to the add skrining form page.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer page instance to navigate
+ * @param {import('puppeteer').Page | import('./puppeteer/context/PageContext.js').PageContext} page - The Puppeteer page or PageContext instance to navigate
  * @param {boolean} [replacePage=true] - Whether to navigate to the add skrining form page after clicking the add button
  * @returns {Promise<void>} A promise that resolves when navigation is complete
  * @throws {Error} If navigation fails or required elements are not found within the timeout period
@@ -89,7 +89,7 @@ export async function enterSkriningPage(page, replacePage = true) {
 
 /**
  * Automatically logs in and navigates to the skrining page, ensuring that the page is fully loaded and stable before proceeding.
- * @param {import('puppeteer').Page} page
+ * @param {import('puppeteer').Page | import('./puppeteer/context/PageContext.js').PageContext} page
  */
 export async function autoLoginAndEnterSkriningPage(page) {
   if (typeof page?.isClosed === 'function' && page.isClosed()) {

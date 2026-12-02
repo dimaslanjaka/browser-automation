@@ -1,16 +1,14 @@
 import Bluebird from 'bluebird';
-import { array_shuffle, scheduler } from 'sbg-utility';
+import { array_shuffle } from 'sbg-utility';
 import path from 'upath';
 import { loadCsvData } from '../../../data/index.js';
+import { ExcelRowData } from '../../../globals.js';
 import { createSkrinDatabase } from '../../database/shared.js';
 import getPuppeteerWithParallel from '../../puppeteer/parallel/getPuppeteerWithParallel.js';
 import setupXhrCapture from '../../puppeteer/xhr/capture-xhr.js';
 import { getNumbersOnly } from '../../utils/browser.js';
 import { processData } from './direct-process-data.js';
-import { ExcelRowData } from '../../../globals.js';
 import { isSuccessNotificationVisible } from './isSuccessNotificationVisible.js';
-
-scheduler.register();
 
 const database = createSkrinDatabase();
 

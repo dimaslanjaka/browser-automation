@@ -6,7 +6,7 @@
  * - Content "Validasi NIK dan Tanggal Skrining" with NIK details
  * - Buttons "#yesButton" (Ya) and "#noButton" (Tidak)
  *
- * @param {import('puppeteer').Page} page - The Puppeteer Page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page instance or PageContext wrapper.
  * @returns {Promise<boolean>} - Resolves to `true` if the save confirmation modal is visible, otherwise `false`.
  */
 export async function isSaveConfirmationModalVisible(page) {

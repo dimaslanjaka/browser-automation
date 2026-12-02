@@ -24,7 +24,7 @@ const describeRecord = (fixedData) =>
  * Fills all "Tidak" (No) fields in the skrining form, including gender-specific,
  * age-specific (balita), diabetes, batuk, and CXR fields.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {Object} ctx - Context derived from the patient record and page state
  * @param {string} ctx.gender - Gender of the patient
  * @param {number} ctx.age - Age of the patient
@@ -105,7 +105,7 @@ export async function fillTidak(page, ctx) {
 /**
  * Fills the date entry (tanggal entry) field using the date picker.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string} dateValue - Date string in DD/MM/YYYY format
  * @returns {Promise<void>}
  */
@@ -125,7 +125,7 @@ export async function fillDateEntry(page, dateValue) {
 /**
  * Fills the NIK field with retry logic.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string} nik - NIK value to enter
  * @returns {Promise<void>}
  */
@@ -154,7 +154,7 @@ export async function FillNik(page, nik) {
  *
  * Mutates `fixedData._address` with the raw geocoder result when available.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {Object} fixedData - The fixed/normalized row data (mutated to store `_address`)
  * @param {Object} parsedNik - Parsed NIK result used as fallback when geocoding is incomplete
  * @param {Object} [options] - Options
@@ -250,7 +250,7 @@ export async function FillAlamat(page, fixedData, parsedNik, { isDomisili = fals
  * Fills province and city fields with default Surabaya values if they are empty on the form.
  * Called after identity confirmation to guard against blank location data.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string} province - Current province value read from the page
  * @param {string} city - Current city value read from the page
  * @returns {Promise<void>}
@@ -270,7 +270,7 @@ export async function fillFallbackLocationIfEmpty(page, province, city) {
 /**
  * Fills the pekerjaan field.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string} pekerjaan - Job/occupation value
  * @returns {Promise<void>}
  */
@@ -282,7 +282,7 @@ export async function fillPekerjaan(page, pekerjaan) {
  * Fills required fields: nama, gender, tgl_lahir, pekerjaan, alamat, provinsi,
  * kabupaten/kota, kecamatan, kelurahan
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {Object} params - Parameters for required fields
  * @param {string} params.nama - Patient name
  * @param {string} params.gender - Gender initial (L/P)
@@ -306,7 +306,7 @@ export async function fillRequiredFields(page, { nama, gender, tgl_lahir, fixedD
 /**
  * Fills the tempat skrining field with "Puskesmas".
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @returns {Promise<void>}
  */
 export async function fillTempatSkrining(page) {
@@ -316,7 +316,7 @@ export async function fillTempatSkrining(page) {
 /**
  * Fills berat badan and tinggi badan fields.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string|number} bb - Berat badan (weight)
  * @param {string|number} tb - Tinggi badan (height)
  * @returns {Promise<void>}
@@ -330,7 +330,7 @@ export async function fillBeratTinggiBadan(page, bb, tb) {
 /**
  * Fills batuk keterangan field when batuk is present.
  *
- * @param {import('puppeteer').Page} page - Puppeteer page instance
+ * @param {import('../../puppeteer/context/PageContext.js').PuppeteerPageType} page - Puppeteer page or PageContext instance
  * @param {string} batuk - Batuk value from fixedData
  * @returns {Promise<void>}
  */

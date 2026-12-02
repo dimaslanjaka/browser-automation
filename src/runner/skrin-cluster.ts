@@ -8,6 +8,7 @@ import { createSkrinDatabase } from '../database/shared.js';
 import { closeOtherTabs, getPuppeteerCluster } from '../puppeteer_utils.js';
 import { getNumbersOnly } from '../utils/index.js';
 import { processData } from './skrin/direct-process-data.js';
+import { PageContext } from '../puppeteer/context/PageContext.js';
 
 const cliArgs = minimist(process.argv.slice(2), {
   boolean: ['single', 'shuffle'],
@@ -76,7 +77,7 @@ async function main() {
           await cluster.execute(data, async ({ page, data }: { page: Page; data: ExcelRowData }) => {
             try {
               await closeOtherTabs(page);
-              const result = await processData(page, data, database, { skipValidateDb: false });
+              const result = await processData(PageContext.fromPage(page), data, database, { skipValidateDb: false });
               if (result.status === 'error') {
                 console.error('Error processing data:', {
                   error: result.reason || 'Unknown error',

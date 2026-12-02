@@ -5,7 +5,7 @@
  * It has a title "#dialogconfirm_wnd_title" with "Validasi NIK dan Tanggal Skrining"
  * and buttons "#yesButton" (Ya) and "#noButton" (Tidak).
  *
- * @param {import('puppeteer').Page} page - The Puppeteer Page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer Page instance or PageContext wrapper.
  * @returns {Promise<boolean>} - Resolves to `true` if the confirmation modal is visible, otherwise `false`.
  */
 export async function isSubmitModalConfirmationVisible(page) {
