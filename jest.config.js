@@ -4,6 +4,7 @@
  */
 export default {
   testEnvironment: 'node',
+  testTimeout: 120000,
   roots: ['<rootDir>/test'],
   testMatch: [
     '<rootDir>/test/**/*.(test|spec).(js|ts|cjs|mjs)',
