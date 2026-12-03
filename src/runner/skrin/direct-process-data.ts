@@ -7,7 +7,7 @@ import type { ExcelRowData, fixDataResult } from '../../../globals.js';
 import type { LogDatabase } from '../../database/LogDatabase.js';
 import { MysqlLogDatabase } from '../../database/MysqlLogDatabase.js';
 import { SQLiteLogDatabase } from '../../database/SQLiteLogDatabase.js';
-import { PageContext, type PuppeteerPageType } from '../../puppeteer/context/PageContext.js';
+import { PageContext } from '../../puppeteer/context/PageContext.js';
 import { typeAndTrigger, waitForDomStable } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
 import { getNumbersOnly } from '../../utils/browser.js';
@@ -37,7 +37,7 @@ import { isNIKNotFoundModalVisible } from './isNIKNotFoundModalVisible.js';
 import { isSaveConfirmationModalVisible } from './isSaveConfirmationModalVisible.js';
 import { isSessionExpiredAlertVisible } from './isSessionExpiredAlertVisible.js';
 import { isSubmitModalConfirmationVisible } from './isSubmitModalConfirmationVisible.js';
-import { isSuccessNotificationVisible } from './isSuccessNotificationVisible.js';
+import { waitForSuccessNotification } from './isSuccessNotificationVisible.js';
 import isValidName from './isValidName.cjs';
 
 export type ProcessDataResult =
@@ -45,28 +45,6 @@ export type ProcessDataResult =
   | { status: 'error'; reason?: 'invalid_nik_length' | 'data_not_found' | string; description?: string };
 
 type NormalizedFormValue = Awaited<ReturnType<typeof getNormalizedFormValues>>[number];
-
-/**
- * Waits up to 5 minutes for the success notification to appear.
- * Returns true if visible within the timeout, false otherwise.
- */
-async function waitForSuccessNotification(page: PuppeteerPageType): Promise<boolean> {
-  const waitStart = Date.now();
-  while (true) {
-    if (await isSuccessNotificationVisible(page)) {
-      console.log('✅ Success notification is visible');
-      return true;
-    }
-    const elapsedSeconds = Math.floor((Date.now() - waitStart) / 1000);
-    if (elapsedSeconds >= 300) {
-      process.stdout.write('\n');
-      process.stderr.write(`❌ Timed out waiting for success notification after ${elapsedSeconds} seconds.\n`);
-      return false;
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-    process.stdout.write(`\rWaiting for success notification modal to be visible... ${elapsedSeconds}s elapsed`);
-  }
-}
 
 /**
  * Processes a single row of Excel data by automating the form-filling process on the skrining site.
