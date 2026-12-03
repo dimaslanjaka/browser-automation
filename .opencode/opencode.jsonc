@@ -1,26 +1,26 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "mode": {
+  "agents": {
     "build": {
-      "disable": true
+      "disabled": true
     },
     "plan": {
-      "disable": true
+      "disabled": true
     }
   },
-  "autoupdate": true,
-  "snapshot": true,
+  "update": "notify",
+  "snapshots": true,
   "formatter": false,
   "lsp": true,
-  "plugin": [
+  "plugins": [
     "opencode-helicone-session@latest",
     "oh-my-opencode-slim@latest",
     "envsitter-guard@latest",
-    "opencode-mem@latest",
+    // "opencode-mem@latest",
     "opencode-agent-memory@https://github.com/dimaslanjaka/opencode-file-memory/raw/refs/heads/main/release/opencode-agent-memory.tgz",
     "@tarquinen/opencode-smart-title@latest",
-    "@tarquinen/opencode-dcp@latest",
-    "opencode-request-logger@https://github.com/Opencode-DCP/opencode-request-logger.git"
+    "@tarquinen/opencode-dcp@latest"
+    // "opencode-request-logger@https://github.com/Opencode-DCP/opencode-request-logger.git"
   ],
   "instructions": [
     "AGENTS.md",
@@ -29,22 +29,30 @@
     "packages/*/AGENTS.md"
   ],
   "mcp": {
-    "context-compress": {
-      "enabled": true,
-      "type": "local",
-      "command": [
-        "node",
-        "D:/Repositories/workspace/packages/ai-toolkit/src/mcp-server/context-compress/server.mjs"
-      ]
-    },
-    "playwright": {
-      "enabled": true,
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@playwright/mcp@latest"
-      ]
+    "servers": {
+      // to run chrome-devtools-mcp, make sure to run chrome with remote debugging port enabled:
+      // visit url `chrome://inspect/#devices` and click "Configure..." to add port 9222.
+      // visit url `chrome://inspect/#remote-debugging` and enable "Allow remote debugging"
+      // run `pp launch-browser-agent` to launch a browser agent that will listen to port 9222.
+      "chrome-devtools-mcp": {
+        "disabled": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "chrome-devtools-mcp",
+          "--browserUrl=http://localhost:9222"
+        ]
+      },
+      "playwright": {
+        "disabled": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest"
+        ]
+      }
     }
   }
 }
