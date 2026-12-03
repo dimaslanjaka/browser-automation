@@ -4,7 +4,6 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { countProcesses } from '../src/utils/get_total_processes.cjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,9 +22,25 @@ function getLogFilePath(command) {
   if (!fs.existsSync(logDir)) {
     fs.mkdirSync(logDir, { recursive: true });
   }
-  // Count existing node processes for this command to determine the next process number
-  const processCount = countProcesses('node', command) || 0;
-  const nextProcessNum = processCount + 1;
+
+  let nextProcessNum = 1;
+  try {
+    const files = fs.readdirSync(logDir);
+    const prefix = `${command}-`;
+    const numbers = files
+      .filter((f) => f.startsWith(prefix) && f.endsWith('.log'))
+      .map((f) => {
+        const numStr = f.slice(prefix.length, -4);
+        const num = parseInt(numStr, 10);
+        return isNaN(num) ? 0 : num;
+      });
+    if (numbers.length > 0) {
+      nextProcessNum = Math.max(...numbers) + 1;
+    }
+  } catch {
+    // Fallback to 1 if readdirSync fails
+  }
+
   return path.join(logDir, `${command}-${nextProcessNum}.log`);
 }
 
