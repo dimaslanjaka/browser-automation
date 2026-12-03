@@ -1,24 +1,38 @@
 /**
  * Navigate a Puppeteer `page` to `url` with retries and exponential backoff.
- * @param {import('puppeteer').Page} page
+ * @param {import('./context/PageContext.js').PuppeteerPageType} page
  * @param {string} url
  * @param {object} [opts]
  * @param {number} [opts.retries=3] - Number of retry attempts (not counting the first try).
  * @param {number} [opts.timeout=30000] - Navigation timeout in ms.
  * @param {string|string[]} [opts.waitUntil='networkidle2'] - Puppeteer waitUntil option.
- * @param {import('./Cookies.js').PuppeteerCookies} [opts.cookie] - Optional PuppeteerCookies instance to load cookies before navigation.
+ * @param {Optional<import('./Cookies.js').PuppeteerCookies|boolean>} [opts.cookie] - Optional PuppeteerCookies instance to load cookies before navigation.
  * @param {number} [opts.retryDelay=1000] - Initial delay in ms between retries (exponential backoff).
  * @param {function} [opts.onRetry] - Optional callback called before each retry with {attempt, err, delay}.
  * @returns {Promise<import('puppeteer').HTTPResponse|null>}
  */
 export async function goWithRetry(page, url, opts = {}) {
-  const { retries = 3, timeout = 30000, waitUntil = 'networkidle2', retryDelay = 1000, onRetry, cookie } = opts;
+  const {
+    retries = 3,
+    timeout = 30000,
+    waitUntil = 'networkidle2',
+    retryDelay = 1000,
+    onRetry,
+    cookie,
+    throw: shouldThrow = true
+  } = opts;
 
   let lastErr = null;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      if (cookie) {
+      const useCookie =
+        cookie !== false &&
+        cookie !== undefined &&
+        cookie !== null &&
+        typeof cookie.load === 'function' &&
+        typeof cookie.save === 'function';
+      if (useCookie) {
         // ✅ IMPORTANT: open domain first
         await page.goto(url, { waitUntil: 'domcontentloaded' });
 
@@ -32,7 +46,7 @@ export async function goWithRetry(page, url, opts = {}) {
         }
       }
       const response = await page.goto(url, { timeout, waitUntil });
-      if (cookie && response.ok()) {
+      if (useCookie && response.ok()) {
         // ✅ Save cookies after page is fully loaded
         await cookie.save(page);
       }
@@ -54,7 +68,10 @@ export async function goWithRetry(page, url, opts = {}) {
     }
   }
 
-  throw lastErr;
+  if (shouldThrow) {
+    throw lastErr;
+  }
+  return null;
 }
 
 export default goWithRetry;
