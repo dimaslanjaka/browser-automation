@@ -7,6 +7,7 @@ import { ExcelRowData } from '../../../globals.js';
 import { createSkrinDatabase } from '../../database/shared.js';
 import { maximizeWindow, pageScreenshot, typeAndTrigger } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
+import { skrinDataChecker } from '../../runner/skrin/skrin-check-helper.js';
 import { getNumbersOnly, sleep } from '../../utils/browser.js';
 import { imageFileToDataUrl, openImageExternally } from '../../utils/image.js';
 import { decryptJson, encryptJson } from '../../utils/json-crypto.js';
@@ -87,113 +88,13 @@ export async function findData(
     lastLoginTime = now;
   }
 
-  // Navigate to the screening page and fill the NIK and date range fields.
-  await page.goto('https://sumatera.sitb.id/sitb2024/skrining', {
-    waitUntil: 'networkidle0'
-  });
-
-  await page.waitForSelector('#nik_peserta', { visible: true });
-
-  await page.evaluate((nik) => {
-    const input = document.getElementById('nik_peserta') as HTMLInputElement | null;
-    if (input) {
-      input.value = nik;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  }, data.nik);
-
   const fromDate = options?.fromDate ?? `01/${String(moment().month() + 1).padStart(2, '0')}/${moment().year()}`;
   const toDate = options?.toDate ?? moment().format('DD/MM/YYYY');
 
-  await typeAndTrigger(page, '#from_tgl_skrining', fromDate);
-  await typeAndTrigger(page, '#to_tgl_skrining', toDate);
-
-  await page.click('#btnCari');
-
-  await page.waitForSelector('#grid_ta_skrining', { visible: true });
-
-  await page.waitForFunction(() => {
-    const tbody = document.querySelector('#grid_ta_skrining tbody');
-    return tbody && tbody.querySelectorAll('tr').length > 0;
+  const rowCount = await skrinDataChecker(page, data.nik, toDate, {
+    fromDate,
+    toDate
   });
-
-  // Remove duplicate rows by clicking delete button and confirming modal
-  let duplicatesRemoved = 0;
-
-  while (true) {
-    // Get all rows and their data
-    const rowData = await page.evaluate(() => {
-      const tbody = document.querySelector('#grid_ta_skrining tbody');
-      if (!tbody) return [];
-
-      const rows = Array.from(tbody.querySelectorAll('tr'));
-      return rows.map((row, rowIndex) => {
-        const cells = Array.from(row.querySelectorAll('td'));
-        // Skip first column (row number) and last column (action buttons)
-        const dataCells = cells.slice(1, -1);
-        const rowKey = dataCells.map((c) => c.textContent?.trim() || '').join('|');
-        return { rowIndex, rowKey };
-      });
-    });
-
-    console.log(`Grid has ${rowData.length} row(s)`);
-    if (rowData.length > 0) {
-      console.log(
-        'Row keys:',
-        rowData.map((r) => r.rowKey)
-      );
-    }
-
-    // Find duplicates (keep first occurrence)
-    const seen = new Set<string>();
-    const duplicateIndices: number[] = [];
-
-    for (const { rowIndex, rowKey } of rowData) {
-      if (seen.has(rowKey)) {
-        duplicateIndices.push(rowIndex);
-      } else {
-        seen.add(rowKey);
-      }
-    }
-
-    console.log(`Found ${duplicateIndices.length} duplicate row(s) to remove`);
-
-    if (duplicateIndices.length === 0) break;
-
-    // Delete each duplicate row (process from last to first to keep indices valid)
-    for (const rowIndex of duplicateIndices.reverse()) {
-      const deleteSelector = `#grid_ta_skrining tbody tr:nth-child(${rowIndex + 1}) .v-close.k-grid-Delete`;
-      try {
-        console.log(`Attempting to delete row ${rowIndex + 1} with selector: ${deleteSelector}`);
-        await page.waitForSelector(deleteSelector, { visible: true, timeout: 5000 });
-        await page.click(deleteSelector);
-
-        // Wait for confirmation modal
-        await page.waitForSelector('#dialogconfirm_wnd_title', { visible: true, timeout: 5000 });
-        await sleep(300);
-
-        // Click "Ya" to confirm deletion
-        await page.waitForSelector('#dialogconfirm #yesButton', { visible: true, timeout: 5000 });
-        await page.click('#dialogconfirm #yesButton');
-
-        // Wait for modal to close
-        await page.waitForSelector('#dialogconfirm_wnd_title', { hidden: true, timeout: 5000 }).catch(() => {});
-        await sleep(500);
-
-        duplicatesRemoved++;
-        console.log(`Successfully deleted row ${rowIndex + 1}`);
-      } catch (err) {
-        console.warn(`Failed to delete row ${rowIndex + 1}:`, err);
-      }
-    }
-
-    // Wait for grid to refresh after batch of deletions
-    await sleep(1000);
-  }
-
-  if (duplicatesRemoved > 0) {
-    console.log(`Deleted ${duplicatesRemoved} duplicate row(s) from grid`);
-  }
 
   // Take screenshot after duplicates are removed (if enabled)
   const { screenshoot = true } = options || {};
@@ -233,13 +134,7 @@ export async function findData(
     fs.renameSync(tmpPath, IMAGE_DATABASE_PATH);
   }
 
-  // Determine result: true if grid has rows that are not empty and not duplicated
-  const hasValidRows = await page.evaluate(() => {
-    const tbody = document.querySelector('#grid_ta_skrining tbody');
-    if (!tbody) return false;
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-    return rows.length > 0;
-  });
+  const hasValidRows = rowCount > 0;
 
   return { result: hasValidRows };
 }

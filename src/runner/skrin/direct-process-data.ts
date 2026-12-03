@@ -38,6 +38,7 @@ import { isSaveConfirmationModalVisible } from './isSaveConfirmationModalVisible
 import { isSessionExpiredAlertVisible } from './isSessionExpiredAlertVisible.js';
 import { isSubmitModalConfirmationVisible } from './isSubmitModalConfirmationVisible.js';
 import { waitForSuccessNotification } from './isSuccessNotificationVisible.js';
+import { skrinDataChecker } from './skrin-check-helper.js';
 import isValidName from './isValidName.cjs';
 
 export type ProcessDataResult =
@@ -723,121 +724,7 @@ export async function processData(
     const verifyPage = await browserInstance.newPage();
     const verifyPageCtx = PageContext.fromPage(verifyPage);
     try {
-      await verifyPage.goto('https://sumatera.sitb.id/sitb2024/skrining', {
-        waitUntil: 'networkidle0'
-      });
-
-      await verifyPage.waitForSelector('#nik_peserta', { visible: true });
-
-      await verifyPage.evaluate((nik) => {
-        const input = document.getElementById('nik_peserta') as HTMLInputElement | null;
-        if (input) {
-          input.value = nik;
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }, NIK);
-
-      const fromDate = `01/${String(moment(tanggalEntry, 'DD/MM/YYYY').month() + 1).padStart(2, '0')}/${moment(tanggalEntry, 'DD/MM/YYYY').year()}`;
-      const toDate = moment(tanggalEntry, 'DD/MM/YYYY').format('DD/MM/YYYY');
-
-      await typeAndTrigger(verifyPageCtx, '#from_tgl_skrining', fromDate);
-      await typeAndTrigger(verifyPageCtx, '#to_tgl_skrining', toDate);
-
-      await verifyPage.click('#btnCari');
-
-      await verifyPage.waitForSelector('#grid_ta_skrining', { visible: true });
-      await sleep(1000);
-
-      // Remove duplicate rows by clicking delete button and confirming modal
-      let duplicatesRemoved = 0;
-
-      while (true) {
-        // Get all rows and their data
-        const rowData = await verifyPage.evaluate(() => {
-          const tbody = document.querySelector('#grid_ta_skrining tbody');
-          if (!tbody) return [];
-
-          const rows = Array.from(tbody.querySelectorAll('tr'));
-          return rows.map((row, rowIndex) => {
-            const cells = Array.from(row.querySelectorAll('td'));
-            // Skip first column (row number) and last column (action buttons)
-            const dataCells = cells.slice(1, -1);
-            const rowKey = dataCells.map((c) => c.textContent?.trim() || '').join('|');
-            return { rowIndex, rowKey };
-          });
-        });
-
-        console.log(`Grid has ${rowData.length} row(s)`);
-        if (rowData.length > 0) {
-          console.log(
-            'Row keys:',
-            rowData.map((r) => r.rowKey)
-          );
-        }
-
-        // Find duplicates (keep first occurrence)
-        const seen = new Set<string>();
-        const duplicateIndices: number[] = [];
-
-        for (const { rowIndex, rowKey } of rowData) {
-          if (seen.has(rowKey)) {
-            duplicateIndices.push(rowIndex);
-          } else {
-            seen.add(rowKey);
-          }
-        }
-
-        console.log(`Found ${duplicateIndices.length} duplicate row(s) to remove`);
-
-        if (duplicateIndices.length === 0) break;
-
-        // Delete each duplicate row (process from last to first to keep indices valid)
-        for (const rowIndex of duplicateIndices.reverse()) {
-          const deleteSelector = `#grid_ta_skrining tbody tr:nth-child(${rowIndex + 1}) .v-close.k-grid-Delete`;
-          try {
-            console.log(`Attempting to delete row ${rowIndex + 1} with selector: ${deleteSelector}`);
-            await verifyPage.waitForSelector(deleteSelector, { visible: true, timeout: 5000 });
-            await verifyPage.click(deleteSelector);
-
-            // Wait for confirmation modal
-            await verifyPage.waitForSelector('#dialogconfirm_wnd_title', { visible: true, timeout: 5000 });
-            await sleep(300);
-
-            // Click "Ya" to confirm deletion
-            await verifyPage.waitForSelector('#dialogconfirm #yesButton', { visible: true, timeout: 5000 });
-            await verifyPage.click('#dialogconfirm #yesButton');
-
-            // Wait for modal to close
-            await verifyPage
-              .waitForSelector('#dialogconfirm_wnd_title', { hidden: true, timeout: 5000 })
-              .catch(() => {});
-            await sleep(500);
-
-            duplicatesRemoved++;
-            console.log(`Successfully deleted row ${rowIndex + 1}`);
-          } catch (err) {
-            console.warn(`Failed to delete row ${rowIndex + 1}:`, err);
-          }
-        }
-
-        // Wait for grid to refresh after batch of deletions
-        await sleep(1000);
-      }
-
-      if (duplicatesRemoved > 0) {
-        console.log(`Deleted ${duplicatesRemoved} duplicate row(s) from grid`);
-      }
-
-      const rowCount = await verifyPage.evaluate(() => {
-        const tbody = document.querySelector('#grid_ta_skrining tbody');
-        if (!tbody) return 0;
-        const rows = Array.from(tbody.querySelectorAll('tr'));
-        if (rows.length === 1 && rows[0].textContent?.includes('No data to display')) {
-          return 0;
-        }
-        return rows.length;
-      });
-
+      const rowCount = await skrinDataChecker(verifyPageCtx, NIK, tanggalEntry);
       console.log(`Grid verification row count for NIK ${NIK}: ${rowCount}`);
       if (rowCount <= 0) {
         throw new Error(

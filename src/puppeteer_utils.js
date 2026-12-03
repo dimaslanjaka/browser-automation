@@ -692,7 +692,7 @@ export async function closePuppeteer() {
  * Clears an input field, types a value into it, and triggers input and change events.
  * Validates the value was set correctly with retry logic for slow-loading fields.
  *
- * @param {import('puppeteer').Page} page - The Puppeteer page instance.
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer page or PageContext instance.
  * @param {string} selector - The CSS selector for the input field (e.g., 'input[name="nama_peserta"]' or '#field_item_provinsi_ktp_id input[type="text"]').
  * @param {string} value - The value to type into the input field.
  * @param {Object} [options] - Additional options.
