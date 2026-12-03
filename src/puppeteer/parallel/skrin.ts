@@ -136,10 +136,21 @@ export async function parallelSkrin(opts: {
 
   // Track previous page to keep it open for pending AJAX
   let previousPage = null;
+  let currentIndex = 0;
 
   async function processOne(data: ExcelRowData): Promise<ProcessDataResult> {
     // Create new page for each item
     const newPage = await browser.newPage();
+
+    // Set tab title to current index and NIK
+    currentIndex++;
+    await newPage.evaluate(
+      (idx, data) => {
+        document.title = `${idx} ${data.nik} done`;
+      },
+      currentIndex,
+      data
+    );
 
     // Protect both the new page AND the previous page (keep last tab open for some minutes)
     await closeOtherTabs(browser, [newPage, previousPage].filter(Boolean));
