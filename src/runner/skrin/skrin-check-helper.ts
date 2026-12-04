@@ -20,9 +20,10 @@ export async function skrinDataChecker(
   tanggalEntry: string,
   options?: SkrinDataCheckerOptions
 ): Promise<number> {
-  const page = pageCtx instanceof PageContext || ('raw' in pageCtx && 'page' in pageCtx)
-    ? (pageCtx as PageContext)
-    : PageContext.fromPage(pageCtx as any);
+  const page =
+    pageCtx instanceof PageContext || ('raw' in pageCtx && 'page' in pageCtx)
+      ? (pageCtx as PageContext)
+      : PageContext.fromPage(pageCtx as any);
 
   await page.goto('https://sumatera.sitb.id/sitb2024/skrining', {
     waitUntil: 'networkidle0'
@@ -98,32 +99,97 @@ export async function skrinDataChecker(
       const deleteSelector = `#grid_ta_skrining tbody tr:nth-child(${rowIndex + 1}) .v-close.k-grid-Delete`;
       try {
         console.log(`Attempting to delete row ${rowIndex + 1} with selector: ${deleteSelector}`);
+
+        // Try to find and click the delete button
         await page.waitForSelector(deleteSelector, { visible: true, timeout: 5000 });
         await page.click(deleteSelector);
 
-        // Wait for confirmation modal
-        await page.waitForSelector('#dialogconfirm_wnd_title', { visible: true, timeout: 5000 });
-        await sleep(300);
+        // Wait for confirmation modal, but don't fail if it doesn't appear
+        // (some UIs don't show a modal for the last row, or it may be stale)
+        const modalAppeared = await page
+          .waitForSelector('#dialogconfirm_wnd_title', {
+            visible: true,
+            timeout: 3000
+          })
+          .catch(() => false);
 
-        // Click "Ya" to confirm deletion
-        await page.waitForSelector('#dialogconfirm #yesButton', { visible: true, timeout: 5000 });
-        await page.click('#dialogconfirm #yesButton');
+        if (modalAppeared) {
+          // Click "Ya" to confirm deletion
+          await page.waitForSelector('#dialogconfirm #yesButton', { visible: true, timeout: 5000 });
+          await page.click('#dialogconfirm #yesButton');
 
-        // Wait for modal to close
-        await page
-          .waitForSelector('#dialogconfirm_wnd_title', { hidden: true, timeout: 5000 })
-          .catch(() => {});
+          // Wait for modal to close
+          await page.waitForSelector('#dialogconfirm_wnd_title', { hidden: true, timeout: 5000 }).catch(() => {});
+          await sleep(300);
+        } else {
+          console.log('No confirmation modal appeared – proceeding assuming deletion succeeded');
+        }
+
         await sleep(500);
+
+        // 👉 CRITICAL: Re-query the grid AFTER each deletion to get updated row data/indices
+        const rowData = await page.evaluate(() => {
+          const tbody = document.querySelector('#grid_ta_skrining tbody');
+          if (!tbody) return [];
+
+          const rows = Array.from(tbody.querySelectorAll('tr'));
+          return rows.map((row, rowIndex) => {
+            const cells = Array.from(row.querySelectorAll('td'));
+            // Skip first column (row number) and last column (action buttons)
+            const dataCells = cells.slice(1, -1);
+            const rowKey = dataCells.map((c) => c.textContent?.trim() || '').join('|');
+            return { rowIndex, rowKey };
+          });
+        });
+
+        console.log(`Grid after delete: ${rowData.length} row(s)`);
+        if (rowData.length === 0) {
+          console.log('⚠️ Grid is now empty – stopping deletion loop');
+          duplicatesRemoved++;
+          break; // exit the for loop, then the while(true) will also break
+        }
+
+        if (rowData.length > 0) {
+          console.log(
+            'Row keys:',
+            rowData.map((r) => r.rowKey)
+          );
+        }
 
         duplicatesRemoved++;
         console.log(`Successfully deleted row ${rowIndex + 1}`);
       } catch (err) {
-        console.warn(`Failed to delete row ${rowIndex + 1}:`, err);
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        console.warn(`⚠️ Failed to delete row ${rowIndex + 1}:`, errorMsg);
+
+        // Even on failure, re-query grid to decide whether to continue
+        try {
+          const rowData = await page.evaluate(() => {
+            const tbody = document.querySelector('#grid_ta_skrining tbody');
+            if (!tbody) return [];
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            return rows.map((row, rowIndex) => {
+              const cells = Array.from(row.querySelectorAll('td'));
+              const dataCells = cells.slice(1, -1);
+              const rowKey = dataCells.map((c) => c.textContent?.trim() || '').join('|');
+              return { rowIndex, rowKey };
+            });
+          });
+          console.log(`Grid after error: ${rowData.length} row(s)`);
+          if (rowData.length === 0) {
+            console.log('⚠️ Grid empty after error – stopping deletion loop');
+            duplicatesRemoved++;
+            break;
+          }
+        } catch (e) {
+          console.error('❌ Could not re-query grid after error:', e);
+          break;
+        }
       }
     }
 
-    // Wait for grid to refresh after batch of deletions
-    await sleep(1000);
+    // Wait briefly for grid to settle, then re-evaluate at top of while(true)
+    await sleep(500);
   }
 
   if (duplicatesRemoved > 0) {

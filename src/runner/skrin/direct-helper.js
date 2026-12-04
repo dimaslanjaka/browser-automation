@@ -133,9 +133,35 @@ export async function FillNik(page, nik) {
   const nikToEnter = getNumbersOnly(nik);
 
   for (let attempt = 1; attempt <= NIK_MAX_ATTEMPTS; attempt++) {
-    await typeAndTrigger(page, '#nik', nikToEnter);
-    const nikValue = await page.$eval('#nik', (el) => el.value);
+    await page.focus('#nik');
 
+    // Clear the input field
+    await page.evaluate(() => {
+      const input = document.querySelector('#nik');
+      if (input) {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    // Type the new value
+    await page.type('#nik', nikToEnter, { delay: TYPE_DELAY_MS });
+
+    // Trigger input and change events
+    await page.evaluate(() => {
+      const input = document.querySelector('#nik');
+      if (input) {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await sleep(300);
+
+    // ALWAYS press Tab to trigger validation (resolves "Kolom NIK harus diisi")
+    await page.keyboard.press('Tab');
+    await sleep(300);
+
+    const nikValue = await page.$eval('#nik', (el) => el.value);
     if (nikValue?.trim()) {
       console.log(`✅ NIK set successfully on attempt ${attempt}: ${nikValue}`);
       break;
@@ -143,6 +169,39 @@ export async function FillNik(page, nik) {
 
     console.log(`⚠️ NIK field empty on attempt ${attempt}, retrying...`);
     await sleep(500);
+  }
+
+  // 👉 Final auto-fix: verify NIK is still present after a short delay
+  // (resolves "Kolom NIK harus diisi" if field was cleared by page behavior)
+  await sleep(1000);
+  const finalCheck = await page.$eval('#nik', (el) => el.value);
+  if (!finalCheck?.trim()) {
+    console.log('⚠️ NIK field became empty – applying final auto-fix...');
+    try {
+      await page.focus('#nik');
+      // Set value via JavaScript (more robust than typing) and trigger events
+      await page.evaluate((val) => {
+        const input = document.querySelector('#nik');
+        if (input) {
+          input.value = val;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }, nikToEnter);
+      await page.keyboard.press('Tab');
+      await sleep(500);
+      const recheck = await page.$eval('#nik', (el) => el.value);
+      if (recheck?.trim()) {
+        console.log(`✅ NIK final auto-fix succeeded: ${recheck}`);
+      } else {
+        console.warn('⚠️ NIK final auto-fix failed: field still empty');
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      console.warn(`⚠️ NIK final auto-fix error:`, errorMsg);
+    }
+  } else {
+    console.log(`✅ NIK verified after delay: ${finalCheck.trim()}`);
   }
 
   await waitForDomStable(page, 5000, 60000);
