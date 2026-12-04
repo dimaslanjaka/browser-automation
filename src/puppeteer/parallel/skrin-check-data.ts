@@ -5,7 +5,7 @@ import path from 'upath';
 import { loadCsvData } from '../../../data/index.js';
 import { ExcelRowData } from '../../../globals.js';
 import { createSkrinDatabase } from '../../database/shared.js';
-import { maximizeWindow, pageScreenshot, typeAndTrigger } from '../../puppeteer_utils.js';
+import { maximizeWindow, pageScreenshot } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
 import { skrinDataChecker } from '../../runner/skrin/skrin-check-helper.js';
 import { getNumbersOnly, sleep } from '../../utils/browser.js';
