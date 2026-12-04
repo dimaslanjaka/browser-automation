@@ -1,6 +1,5 @@
 import Bluebird from 'bluebird';
 import path from 'node:path';
-import puppeteer from 'puppeteer-extra';
 import { array_shuffle, writefile } from 'sbg-utility';
 import { loadCsvData } from '../../../data/index.js';
 import { ExcelRowData } from '../../../globals.js';
@@ -8,78 +7,8 @@ import { createSkrinDatabase } from '../../database/shared.js';
 import { closeOtherTabs } from '../../puppeteer_utils.js';
 import type { ProcessDataResult } from '../../runner/skrin/direct-process-data.js';
 import { processData } from '../../runner/skrin/direct-process-data.js';
-import { noop } from '../../utils/browser.js';
-import goWithRetry from '../goWithRetry.js';
-import EndpointManager from './EndpointManager.js';
 import { PageContext } from '../context/PageContext.js';
-
-/**
- * Connects to an available browser endpoint, registers cleanup handlers,
- * and returns a ready-to-use page.
- */
-async function getPage(): Promise<import('puppeteer').Page> {
-  const endpointManager = new EndpointManager();
-  const tried = new Set<string>();
-
-  while (true) {
-    const endpoint = await endpointManager.getAvailableEndpoint();
-    if (!endpoint) {
-      console.error('No free browser endpoint found after trying all endpoints.');
-      process.exit(1);
-    }
-
-    if (tried.has(endpoint)) {
-      console.warn(`Already tried endpoint ${endpoint}, skipping.`);
-      continue;
-    }
-
-    if (!endpointManager.tryClaimEndpoint(endpoint, process.pid)) {
-      tried.add(endpoint);
-      continue;
-    }
-
-    const release = () => endpointManager.releaseEndpointClaim(endpoint, process.pid);
-    process.on('SIGINT', () => {
-      release();
-      process.exit(0);
-    });
-    process.on('SIGTERM', () => {
-      release();
-      process.exit(0);
-    });
-    process.on('exit', release);
-
-    try {
-      const browser = await puppeteer.connect({
-        browserWSEndpoint: endpoint,
-        protocolTimeout: 180_000
-      });
-
-      browser.once('disconnected', async () => {
-        release();
-        console.log('Browser disconnected, exiting.');
-        await closeOtherTabs(browser, 2);
-        process.exit(0);
-      });
-
-      await closeOtherTabs(browser, 2);
-      const page = await browser.newPage();
-      await goWithRetry(page, 'http://www.webmanajemen.com', {
-        timeout: 10000,
-        waitUntil: 'networkidle2'
-      }).catch(noop);
-      await page.bringToFront();
-
-      return page;
-    } catch (err: any) {
-      release();
-      tried.add(endpoint);
-      if ((err?.error ?? err)?.code === 'ECONNREFUSED') {
-        endpointManager.removeEndpoint(endpoint);
-      }
-    }
-  }
-}
+import getPuppeteerWithParallel from './getPuppeteerWithParallel.js';
 
 export async function parallelSkrin(opts: {
   loop?: boolean;
@@ -87,7 +16,7 @@ export async function parallelSkrin(opts: {
   max?: number;
   argv: Record<string, any>;
 }) {
-  const page = await getPage();
+  const { browser, release } = await getPuppeteerWithParallel();
   const argv = opts.argv;
   const cliSkipValidateDb =
     typeof argv['skip-validate-db'] !== 'undefined' ? Boolean(argv['skip-validate-db']) : undefined;
@@ -114,6 +43,11 @@ export async function parallelSkrin(opts: {
 
   function exitWorker(code = 0): never {
     console.log('Leaving browser running. Exiting worker.');
+    try {
+      release(false);
+    } catch (_err) {
+      // ignore release errors
+    }
     if (dataKunto.length > 0) {
       console.log(`Data left: ${dataKunto.length} item(s)`);
     }
@@ -130,9 +64,6 @@ export async function parallelSkrin(opts: {
     skipCurrentMonthValidation: cliSkipMonth ?? false,
     skipCurrentYearValidation: cliSkipYear ?? false
   };
-
-  // Get browser reference for tab management
-  const browser = page.browser();
 
   // Track previous page to keep it open for pending AJAX
   let previousPage = null;
