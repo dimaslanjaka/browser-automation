@@ -724,7 +724,7 @@ export async function processData(
     const verifyPage = await browserInstance.newPage();
     const verifyPageCtx = PageContext.fromPage(verifyPage);
     try {
-      const rowCount = await skrinDataChecker(verifyPageCtx, NIK, tanggalEntry);
+      const { rowCount } = await skrinDataChecker(verifyPageCtx, NIK, tanggalEntry);
       console.log(`Grid verification row count for NIK ${NIK}: ${rowCount}`);
       if (rowCount <= 0) {
         throw new Error(

@@ -5,10 +5,9 @@ import path from 'upath';
 import { loadCsvData } from '../../../data/index.js';
 import { ExcelRowData } from '../../../globals.js';
 import { createSkrinDatabase } from '../../database/shared.js';
-import { maximizeWindow, pageScreenshot } from '../../puppeteer_utils.js';
 import { autoLoginAndEnterSkriningPage } from '../../skrin_puppeteer.js';
 import { skrinDataChecker } from '../../runner/skrin/skrin-check-helper.js';
-import { getNumbersOnly, sleep } from '../../utils/browser.js';
+import { getNumbersOnly } from '../../utils/browser.js';
 import { imageFileToDataUrl, openImageExternally } from '../../utils/image.js';
 import { decryptJson, encryptJson } from '../../utils/json-crypto.js';
 import md5 from '../../utils/md5.js';
@@ -91,26 +90,16 @@ export async function findData(
   const fromDate = options?.fromDate ?? `01/${String(moment().month() + 1).padStart(2, '0')}/${moment().year()}`;
   const toDate = options?.toDate ?? moment().format('DD/MM/YYYY');
 
-  const rowCount = await skrinDataChecker(page, data.nik, toDate, {
+  const { screenshoot = true } = options || {};
+
+  const { rowCount } = await skrinDataChecker(page, data.nik, toDate, {
     fromDate,
-    toDate
+    toDate,
+    screenshot: screenshoot,
+    screenshotPath: tmpFilePath
   });
 
-  // Take screenshot after duplicates are removed (if enabled)
-  const { screenshoot = true } = options || {};
   if (screenshoot) {
-    await maximizeWindow(page);
-    await sleep(1000);
-
-    await pageScreenshot(page, {
-      path: tmpFilePath,
-      selector: '#grid_ta_skrining',
-      type: 'jpeg',
-      quality: 70
-    });
-
-    await sleep(500);
-
     console.log(`Screenshot saved: ${path.relative(process.cwd(), tmpFilePath)}`);
 
     const { normalizedTargets = [], openScreenshots = false } = options || {};

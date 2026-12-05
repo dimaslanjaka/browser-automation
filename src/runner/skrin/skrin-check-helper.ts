@@ -10,6 +10,14 @@ export interface SkrinDataCheckerOptions {
   screenshotPath?: string;
 }
 
+export interface SkrinDataCheckerResult {
+  rowCount: number;
+  rows: Array<any>;
+  ssPath?: string;
+  deletedRowsCount: number;
+  deletedRows: Array<any>;
+}
+
 /**
  * Navigates to the screening page, searches by NIK and date range,
  * removes duplicate rows from the screening grid, optionally takes a screenshot, and returns row count.
@@ -19,11 +27,11 @@ export async function skrinDataChecker(
   nik: string,
   tanggalEntry: string,
   options?: SkrinDataCheckerOptions
-): Promise<number> {
+): Promise<SkrinDataCheckerResult> {
   const page =
     pageCtx instanceof PageContext || ('raw' in pageCtx && 'page' in pageCtx)
       ? (pageCtx as PageContext)
-      : PageContext.fromPage(pageCtx as any);
+      : PageContext.fromPage(pageCtx);
 
   await page.goto('https://sumatera.sitb.id/sitb2024/skrining', {
     waitUntil: 'networkidle0'
@@ -53,6 +61,7 @@ export async function skrinDataChecker(
 
   // Remove duplicate rows by clicking delete button and confirming modal
   let duplicatesRemoved = 0;
+  const deletedRows: Array<any> = [];
 
   while (true) {
     // Get all rows and their data
@@ -94,9 +103,16 @@ export async function skrinDataChecker(
 
     if (duplicateIndices.length === 0) break;
 
+    // Build a map from rowIndex to rowKey so we can record deleted rows after re-query
+    const rowKeyMap = new Map<number, string>();
+    for (const { rowIndex, rowKey } of rowData) {
+      rowKeyMap.set(rowIndex, rowKey);
+    }
+
     // Delete each duplicate row (process from last to first to keep indices valid)
     for (const rowIndex of duplicateIndices.reverse()) {
       const deleteSelector = `#grid_ta_skrining tbody tr:nth-child(${rowIndex + 1}) .v-close.k-grid-Delete`;
+      const rowKey = rowKeyMap.get(rowIndex) ?? '';
       try {
         console.log(`Attempting to delete row ${rowIndex + 1} with selector: ${deleteSelector}`);
 
@@ -146,6 +162,7 @@ export async function skrinDataChecker(
         if (rowData.length === 0) {
           console.log('⚠️ Grid is now empty – stopping deletion loop');
           duplicatesRemoved++;
+          deletedRows.push({ rowIndex, rowKey });
           break; // exit the for loop, then the while(true) will also break
         }
 
@@ -157,6 +174,7 @@ export async function skrinDataChecker(
         }
 
         duplicatesRemoved++;
+        deletedRows.push({ rowIndex, rowKey });
         console.log(`Successfully deleted row ${rowIndex + 1}`);
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
@@ -197,6 +215,8 @@ export async function skrinDataChecker(
   }
 
   // Optional screenshot utility
+  const ssPath = options?.screenshot && options?.screenshotPath ? options.screenshotPath : undefined;
+
   if (options?.screenshot && options?.screenshotPath) {
     await maximizeWindow(page);
     await sleep(1000);
@@ -208,15 +228,26 @@ export async function skrinDataChecker(
     });
   }
 
-  const rowCount = await page.evaluate(() => {
+  const rowData = await page.evaluate(() => {
     const tbody = document.querySelector('#grid_ta_skrining tbody');
-    if (!tbody) return 0;
+    if (!tbody) return [];
     const rows = Array.from(tbody.querySelectorAll('tr'));
     if (rows.length === 1 && rows[0].textContent?.includes('No data to display')) {
-      return 0;
+      return [];
     }
-    return rows.length;
+    return rows.map((row) => {
+      const cells = Array.from(row.querySelectorAll('td'));
+      // Skip first column (row number) and last column (action buttons)
+      const dataCells = cells.slice(1, -1);
+      return dataCells.map((c) => c.textContent?.trim() || '');
+    });
   });
 
-  return rowCount;
+  return {
+    rowCount: rowData.length,
+    rows: rowData,
+    ssPath,
+    deletedRowsCount: duplicatesRemoved,
+    deletedRows
+  };
 }
