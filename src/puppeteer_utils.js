@@ -149,6 +149,76 @@ export async function typeAndTriggerKendo(page, containerSelector, value, debug 
 }
 
 /**
+ * Peeks into a Kendo UI combobox dropdown and returns all available options
+ * without selecting anything. Opens the dropdown via the expand/select arrow
+ * button, reads the option text list, then closes the dropdown by pressing Escape.
+ *
+ * @param {import('./puppeteer/context/PageContext.js').PuppeteerPageType} page - The Puppeteer page instance.
+ * @param {string} containerSelector - The CSS selector for the Kendo UI combobox container (e.g., '#field_item_kelurahan_ktp_id_id')
+ * @param {boolean} [debug=false] - Enable debug logging for each step.
+ * @returns {Promise<string[]>} - An array of option text values currently visible in the dropdown list.
+ * @throws Will throw if the container or visible input cannot be found.
+ */
+export async function peekKendoDropdown(page, containerSelector, debug = false) {
+  const log = debug ? (...args) => console.log('[peekKendoDropdown]', ...args) : () => {};
+
+  log('Checking if container exists and is visible:', containerSelector);
+  const containerVisible = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { exists: false, visible: false };
+    const style = window.getComputedStyle(el);
+    return {
+      exists: true,
+      visible: style.display !== 'none' && style.visibility !== 'hidden' && el.offsetWidth > 0 && el.offsetHeight > 0
+    };
+  }, containerSelector);
+
+  if (!containerVisible.exists) {
+    throw new Error(`[peekKendoDropdown] Container not found: ${containerSelector}`);
+  }
+
+  if (!containerVisible.visible) {
+    throw new Error(`[peekKendoDropdown] Container is hidden: ${containerSelector}`);
+  }
+
+  // The visible .k-input inside the container (combobox input field)
+  const visibleSelector = `${containerSelector} .k-input`;
+  log('Found visible selector:', visibleSelector);
+
+  await page.waitForSelector(visibleSelector, { visible: true });
+  await page.focus(visibleSelector);
+
+  // Click the expand arrow button (k-select > k-icon) to open the dropdown list
+  const selectArrowSelector = `${containerSelector} .k-select .k-icon`;
+  log('Clicking expand arrow:', selectArrowSelector);
+  await page.click(selectArrowSelector);
+
+  // Wait for the dropdown list to become visible
+  await sleep(500);
+
+  // Read all option texts from the Kendo listbox
+  const options = await page.evaluate(() => {
+    const listItems = document.querySelectorAll(
+      '.k-list-container .k-item, .k-animation-container .k-list .k-item, .k-dropdown .k-list .k-item'
+    );
+    const texts = [];
+    for (const item of listItems) {
+      const text = item.textContent?.trim();
+      if (text) texts.push(text);
+    }
+    return texts;
+  });
+
+  log('Options found:', options.length);
+
+  // Close the dropdown by pressing Escape so the page state is unchanged
+  await page.keyboard.press('Escape');
+  await sleep(200);
+
+  return options;
+}
+
+/**
  * Get the absolute path of the current script.
  * @constant {string} __filename - The file path of the current module.
  * @constant {string} __dirname - The directory path of the current module.
