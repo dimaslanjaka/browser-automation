@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "include": ["src/**/*.ts", "src/**/*.cjs", "src/**/*.mjs", "src/**/*.js"],
   "compilerOptions": {
+    "rootDir": ".",
     "outDir": "tmp/dist",
     "declaration": true,
     "declarationMap": false,
@@ -13,6 +14,7 @@
     "skipLibCheck": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "allowJs": true
   }
 }
