@@ -77,7 +77,10 @@ export class PageContext {
     return this.context.type(selector, text, options);
   }
 
-  async evaluate<Params extends unknown[], Func extends (...args: any[]) => any>(pageFunction: Func, ...args: Params) {
+  async evaluate<Params extends unknown[], Func extends (...args: any[]) => any>(
+    pageFunction: Func,
+    ...args: Params
+  ): Promise<Awaited<ReturnType<Func>>> {
     return this.context.evaluate(pageFunction as any, ...args);
   }
 
